@@ -1,0 +1,56 @@
+import { useEffect, useRef } from "react";
+import { keyLabel } from "../i18n";
+import { closeMenu, uiStore } from "../state/ui";
+import { useStore } from "../state/store";
+
+/** A context menu at the pointer; Esc, a click elsewhere or a choice closes it. Arrow keys move. */
+export function ContextMenu() {
+  const { menu } = useStore(uiStore);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && closeMenu();
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [menu]);
+  if (!menu) return null;
+  // Keep it inside the window
+  const x = Math.min(menu.x, window.innerWidth - 260);
+  const y = Math.min(menu.y, window.innerHeight - menu.items.length * 32 - 16);
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      style={{ left: x, top: y }}
+      className="fixed z-50 min-w-[220px] rounded-sx-m border border-overlay-line bg-overlay py-1 qd-float"
+      onKeyDown={(e) => {
+        const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+        const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length]?.focus();
+        else if (e.key === "ArrowUp") buttons[(i - 1 + buttons.length) % buttons.length]?.focus();
+        else if (e.key === "Escape") closeMenu();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      {menu.items.map((item, i) => (
+        <button
+          key={i}
+          type="button"
+          role="menuitem"
+          disabled={item.disabled}
+          onClick={() => {
+            closeMenu();
+            item.run();
+          }}
+          className={`flex w-full items-center justify-between gap-6 px-3 py-1.5 text-left text-sm outline-none hover:bg-overlay-hover focus:bg-overlay-hover disabled:opacity-40 ${item.danger ? "text-danger" : "text-ink"}`}
+        >
+          <span>{item.label}</span>
+          {item.keys && <span className="text-xs text-ink-3">{keyLabel(item.keys)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}

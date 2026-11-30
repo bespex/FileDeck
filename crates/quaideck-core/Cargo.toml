@@ -1,0 +1,49 @@
+[package]
+name = "quaideck-core"
+description = "QuaiDeck core: storage providers, sources, transfers - without Tauri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# The provider contract test suite, for the integration tests of every provider
+contract = []
+
+[dependencies]
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+tokio-util.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+russh = "0.65"
+russh-sftp = "4"
+secrecy = "0.10"
+zeroize = "1"
+trash = "5"
+uuid = { version = "1", features = ["v4"] }
+# known_hosts: hashed host names (|1|salt|hmac) and SHA-256 checksums of local files
+hmac = "0.13"
+sha1 = "0.11"
+sha2 = "0.11"
+data-encoding = "2"
+# M3: watching ~/.ssh/config and friends, Include globs, sources.toml
+notify = "8"
+glob = "0.3"
+# statvfs: free space for the bridge (D9)
+libc = "0.2"
+toml = "0.8"
+
+# A stand-in for the proton-drive CLI, for the tests (tests/proton.rs); only built with "contract"
+[[bin]]
+name = "fake-proton-drive"
+path = "src/bin/fake_proton_drive.rs"
+required-features = ["contract"]
+
+[dev-dependencies]
+tempfile = "3"
+quaideck-core = { path = ".", features = ["contract"] }

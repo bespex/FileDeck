@@ -1,0 +1,235 @@
+import { useRef, useState } from "react";
+import { Cloud, Eye, EyeOff, HardDrive, Plus, Server, Settings as Gear } from "lucide-react";
+import * as be from "../backend";
+import type { SourceInfo } from "../backend";
+import { t } from "../i18n";
+import { openSource, other, transferTo, deckStore, paste, clipboard } from "../state/deck";
+import { dotOf, dropFolderOf, setShowHidden, sourcesStore, type Dot as DotKind } from "../state/sources";
+import { useStore } from "../state/store";
+import { DRAG_TYPE, dragging, setDragging, uiStore } from "../state/ui";
+import { Dot } from "./Dot";
+import { shortPath } from "../format";
+
+const GROUPS: { group: be.Group; icon: typeof Server; label: () => string }[] = [
+  { group: "local", icon: HardDrive, label: () => t("Local") },
+  { group: "server", icon: Server, label: () => t("Servers (SSH)") },
+  { group: "cloud", icon: Cloud, label: () => t("Cloud") },
+];
+
+function dotTitle(kind: DotKind): string {
+  return {
+    ok: t("Ready"),
+    busy: t("Connecting …"),
+    needs: t("Needs you: sign in or confirm"),
+    error: t("Not reachable or failed"),
+    off: t("Reachable, not connected"),
+    unknown: t("Not connected"),
+  }[kind];
+}
+
+/** Opens a source; the first look takes its "new" away. */
+function open(s: SourceInfo, side: 0 | 1) {
+  void openSource(side, s.id);
+  if (s.new) void be.markSeen([s.id]);
+}
+
+function menuFor(s: SourceInfo, e: React.MouseEvent) {
+  const active = deckStore.get().active;
+  const items = [
+    { label: t("Open"), keys: "Enter", run: () => open(s, active) },
+    { label: t("Open in the other pane"), keys: "Ctrl+Enter", run: () => open(s, other(active)) },
+    s.hidden
+      ? { label: t("Show"), run: () => void be.setSourceOverride(s.id, s.autoHidden ? { shown: true, hidden: false } : { hidden: false }) }
+      : { label: t("Hide"), run: () => void be.setSourceOverride(s.id, { hidden: true }) },
+  ];
+  if (s.group === "server" && s.origin.type !== "gone") {
+    items.push({
+      label: s.shell ? t("Disallow shell commands") : t("Allow shell commands"),
+      run: () => void be.setSourceOverride(s.id, { shell: !s.shell }),
+    });
+  }
+  if (clipboard.get()) items.push({ label: t("Paste here"), run: () => void dropFolderOf(s.id).then((dir) => paste({ source: s.id, locator: dir })) });
+  uiStore.set((u) => ({ ...u, menu: { x: e.clientX, y: e.clientY, items } }));
+}
+
+/**
+ * One source. A drop on it goes into its last opened folder (D4); resting on it for 0.7 s opens a
+ * small menu of its start and recent folders.
+ */
+function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
+  const state = useStore(sourcesStore);
+  const kind = dotOf(s, state);
+  const [over, setOver] = useState(false);
+  const [menu, setMenu] = useState<string[] | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const leave = () => {
+    window.clearTimeout(timer.current);
+    setOver(false);
+  };
+  // `what` is taken at the drop itself: the drag ends (and forgets it) before the folder is known
+  const dropInto = (what: typeof dragging, dir: string, move: boolean) => {
+    if (what) transferTo(what, { source: s.id, locator: dir }, move);
+    setDragging(null);
+    setMenu(null);
+    leave();
+    uiStore.set((u) => ({ ...u, dragLabel: null }));
+  };
+  const label = async (move: boolean, dir?: string) => {
+    const where = dir ?? (await dropFolderOf(s.id));
+    return t(move ? "Move to {target}" : "Copy to {target}", { target: `${s.name}: ${shortPath(where, 32)}` });
+  };
+  return (
+    <li className="relative">
+      <button
+        type="button"
+        data-source={s.id}
+        title={compact ? `${s.name} · ${dotTitle(kind)}` : dotTitle(kind)}
+        onClick={() => open(s, deckStore.get().active)}
+        onAuxClick={(e) => e.button === 1 && open(s, other(deckStore.get().active))}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          menuFor(s, e);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            open(s, e.ctrlKey ? other(deckStore.get().active) : deckStore.get().active);
+          }
+        }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(DRAG_TYPE) || s.origin.type === "gone") return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
+          const { clientX: x, clientY: y, shiftKey } = e;
+          // The folder is looked up: show the label only if the drag still goes on then
+          void label(shiftKey).then((text) => dragging && uiStore.set((u) => ({ ...u, dragLabel: { text, x, y } })));
+          if (!over) {
+            setOver(true);
+            timer.current = window.setTimeout(async () => {
+              const recent = sourcesStore.get().recent[s.id] ?? [];
+              const root = await be.sourceRoot(s.id).catch(() => null);
+              setMenu([...new Set([...(root ? [root] : []), ...recent])].slice(0, 6));
+            }, 700);
+          }
+        }}
+        onDragLeave={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget as Node) && leave()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const what = dragging;
+          const move = e.shiftKey;
+          void dropFolderOf(s.id).then((dir) => dropInto(what, dir, move));
+        }}
+        className={`group flex w-full items-center gap-2 rounded-sx-m py-1.5 text-left text-sm outline-none focus-visible:bg-hover ${compact ? "justify-center px-0" : "px-3"} ${over ? "bg-accent-soft ring-1 ring-accent" : "hover:bg-hover"} ${s.hidden ? "opacity-60" : ""}`}
+      >
+        <Dot kind={kind} title={dotTitle(kind)} />
+        {!compact && (
+          <>
+            <span className={`min-w-0 flex-1 truncate ${s.origin.type === "gone" ? "text-ink-3 line-through" : ""}`}>{s.name}</span>
+            {s.new && <span className="text-[11px] font-medium text-ok">{t("new")}</span>}
+            {s.origin.type === "gone" && <span className="text-[11px] text-danger">{t("gone")}</span>}
+          </>
+        )}
+      </button>
+      {menu && over && (
+        <ul
+          className="absolute top-0 left-full z-40 ml-1 min-w-[220px] rounded-sx-m border border-overlay-line bg-overlay py-1 qd-float"
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && (setMenu(null), leave())}
+        >
+          {menu.map((dir) => (
+            <li
+              key={dir}
+              className="px-3 py-1.5 text-sm text-ink hover:bg-overlay-hover"
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const { clientX: x, clientY: y, shiftKey } = e;
+                void label(shiftKey, dir).then((text) => dragging && uiStore.set((u) => ({ ...u, dragLabel: { text, x, y } })));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropInto(dragging, dir, e.shiftKey);
+              }}
+            >
+              {shortPath(dir, 36)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** The Quai: every source with its status (docs/gestaltung.md). `compact`: only symbols (narrow window). */
+export function Quai({ onSettings, compact }: { onSettings: () => void; compact: boolean }) {
+  const state = useStore(sourcesStore);
+  const hiddenCount = state.list.filter((s) => s.hidden).length;
+  return (
+    <nav
+      aria-label={t("Quai")}
+      data-area="quai"
+      className="sx-chrome qd-side flex h-full min-w-0 flex-col text-ink"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-source]")];
+        const i = all.indexOf(document.activeElement as HTMLButtonElement);
+        all[Math.max(0, Math.min(all.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+        e.preventDefault();
+      }}
+    >
+      <div className="flex-1 overflow-y-auto pb-2">
+        {GROUPS.map(({ group, icon: Icon, label }) => {
+          const all = state.list.filter((s) => s.group === group);
+          const shown = all.filter((s) => state.showHidden || !s.hidden);
+          if (all.length === 0) return null;
+          return (
+            <section key={group}>
+              {compact ? (
+                <div className="flex justify-center pt-3 pb-1 text-ink-3" title={label()}>
+                  <Icon size={14} aria-hidden />
+                </div>
+              ) : (
+                <h2 className="flex items-center gap-2 px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">
+                  <Icon size={13} strokeWidth={2} aria-hidden />
+                  {label()}
+                </h2>
+              )}
+              <ul className="px-1">
+                {shown.map((s) => (
+                  <SourceRow key={s.id} s={s} compact={compact} />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+        {state.list.length === 0 && !compact && <p className="px-3 pt-3 text-xs leading-relaxed text-ink-3">{t("Sources appear here once QuaiDeck has looked for them.")}</p>}
+      </div>
+      <div className={`flex items-center gap-1 border-t border-line p-2 ${compact ? "flex-col" : ""}`}>
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowHidden(!state.showHidden)}
+            title={state.showHidden ? t("Hide hidden sources") : t("Show hidden sources")}
+            aria-label={state.showHidden ? t("Hide hidden sources") : t("Show hidden sources")}
+            className="flex items-center gap-1 rounded-sx-m p-1.5 text-xs text-ink-3 hover:bg-hover hover:text-ink"
+          >
+            {state.showHidden ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
+            {!compact && hiddenCount}
+          </button>
+        )}
+        <button
+          type="button"
+          disabled
+          title={t("Connect source")}
+          className={`flex items-center gap-2 rounded-sx-m px-2 py-1.5 text-sm text-ink-3 disabled:cursor-default ${compact ? "" : "flex-1"}`}
+        >
+          <Plus size={15} aria-hidden />
+          {!compact && t("Connect source")}
+        </button>
+        <button type="button" onClick={onSettings} title={t("Settings")} aria-label={t("Settings")} className="rounded-sx-m p-1.5 text-ink-2 hover:bg-hover hover:text-ink">
+          <Gear size={16} aria-hidden />
+        </button>
+      </div>
+    </nav>
+  );
+}

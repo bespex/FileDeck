@@ -1,0 +1,43 @@
+// Widths of the three zones: dragged by the user, kept per machine (docs/gestaltung.md, rule 4 and
+// "Fenstergrößen"). A double click on a divider brings the default back.
+
+import { useCallback, useEffect, useState } from "react";
+import { setUiState, uiState } from "./backend";
+
+export interface Layout {
+  quai: number;
+  transfers: number;
+  transfersOpen: boolean;
+}
+
+export const LIMITS = {
+  quai: { min: 180, standard: 240, max: 420 },
+  transfers: { min: 260, standard: 320, max: 520 },
+  /** The folded transfer bar: symbol and badge */
+  transfersSlim: 40,
+  pane: 320,
+} as const;
+
+const DEFAULT: Layout = { quai: LIMITS.quai.standard, transfers: LIMITS.transfers.standard, transfersOpen: true };
+
+export const clamp = (v: number, { min, max }: { min: number; max: number }) => Math.round(Math.min(max, Math.max(min, v)));
+
+export function useLayout(): [Layout, (change: Partial<Layout>) => void] {
+  const [layout, setLayout] = useState<Layout>(DEFAULT);
+  useEffect(() => {
+    void uiState()
+      .then((s) => {
+        const saved = s.layout as Partial<Layout> | undefined;
+        if (saved) setLayout({ ...DEFAULT, ...saved });
+      })
+      .catch(() => {});
+  }, []);
+  const change = useCallback((part: Partial<Layout>) => {
+    setLayout((old) => {
+      const next = { ...old, ...part };
+      void setUiState("layout", next);
+      return next;
+    });
+  }, []);
+  return [layout, change];
+}

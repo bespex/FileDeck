@@ -1,0 +1,3 @@
+# Lines as wide as the docs and the TypeScript side; everything else as rustfmt has it
+max_width = 140
+use_small_heuristics = "Max"

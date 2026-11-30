@@ -1,0 +1,34 @@
+[package]
+name = "quaideck"
+description = "QuaiDeck – local folders, SSH servers and Proton Drive in one calm file browser · be spex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "quaideck_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "quaideck"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+quaideck-core.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+toml = "0.8"
+secrecy = "0.10"
+tokio-util.workspace = true
+futures.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

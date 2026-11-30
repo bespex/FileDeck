@@ -1,0 +1,214 @@
+//! Commands for the Deck and the transfers (M5, M6): listing, the basic actions, opening with the
+//! default application (D16), jobs. Every provider is made by `Providers` on first use; its status
+//! reaches the window as event `source_status`.
+
+use crate::App;
+use quaideck_core::ask::Resolution;
+use quaideck_core::open::{OPENED, ProviderSource};
+use quaideck_core::opened::OpenedFile;
+use quaideck_core::provider::{Capabilities, StorageProvider};
+use quaideck_core::transfer::{Endpoint, JobInfo, JobKind, JobRequest};
+use quaideck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, SourceId, no_progress};
+use std::sync::Arc;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_opener::OpenerExt;
+use tokio_util::sync::CancellationToken;
+
+/// The provider of a source; the first time also starts telling its status to the window.
+pub async fn provider(app: &App, handle: &AppHandle, id: &SourceId) -> Result<Arc<dyn StorageProvider>, Error> {
+    let p = app.providers.provider(id).await?;
+    let first = app.watched.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
+    if first {
+        let mut status = p.watch_status();
+        let (handle, id) = (handle.clone(), id.clone());
+        tauri::async_runtime::spawn(async move {
+            loop {
+                let now = status.borrow_and_update().clone();
+                let _ = handle.emit("source_status", serde_json::json!({ "id": id, "status": now }));
+                if status.changed().await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    Ok(p)
+}
+
+#[tauri::command]
+pub async fn source_capabilities(app: State<'_, App>, handle: AppHandle, id: SourceId) -> Result<Capabilities, Error> {
+    Ok(provider(&app, &handle, &id).await?.capabilities())
+}
+
+#[tauri::command]
+pub async fn connect_source(app: State<'_, App>, handle: AppHandle, id: SourceId) -> Result<(), Error> {
+    provider(&app, &handle, &id).await?.connect().await
+}
+
+/// Where a source starts: its own start folder (`sources.toml`) or the provider's.
+#[tauri::command]
+pub async fn source_root(app: State<'_, App>, handle: AppHandle, id: SourceId) -> Result<Locator, Error> {
+    if let Some(start) = app.sources.list().into_iter().find(|s| s.id == id).and_then(|s| s.start) {
+        return Ok(Locator::new(start));
+    }
+    provider(&app, &handle, &id).await?.root().await
+}
+
+/// The entries of `dir`, batch by batch through `batches`.
+#[tauri::command]
+pub async fn list_dir(
+    app: State<'_, App>,
+    handle: AppHandle,
+    id: SourceId,
+    dir: Locator,
+    batches: Channel<Vec<FileEntry>>,
+) -> Result<(), Error> {
+    use futures::StreamExt;
+    let p = provider(&app, &handle, &id).await?;
+    let mut stream = p.list(&dir);
+    while let Some(batch) = stream.next().await {
+        if batches.send(batch?).is_err() {
+            break; // the window navigated on
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn stat_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at: Locator) -> Result<FileEntry, Error> {
+    provider(&app, &handle, &id).await?.stat(&at).await
+}
+
+fn changed(handle: &AppHandle, id: &SourceId, dir: Option<Locator>) {
+    if let Some(dir) = dir {
+        let _ = handle.emit("dir_changed", serde_json::json!({ "source": id, "dir": dir }));
+    }
+}
+
+#[tauri::command]
+pub async fn make_folder(app: State<'_, App>, handle: AppHandle, id: SourceId, parent: Locator, name: String) -> Result<FileEntry, Error> {
+    let entry = provider(&app, &handle, &id).await?.mkdir(&parent, &name).await?;
+    changed(&handle, &id, Some(parent));
+    Ok(entry)
+}
+
+#[tauri::command]
+pub async fn rename_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at: Locator, name: String) -> Result<(), Error> {
+    provider(&app, &handle, &id).await?.rename(&at, &name).await?;
+    changed(&handle, &id, at.parent());
+    Ok(())
+}
+
+/// Deletes one after the other; stops at the first error (the rest stays).
+#[tauri::command]
+pub async fn delete_entries(
+    app: State<'_, App>,
+    handle: AppHandle,
+    id: SourceId,
+    items: Vec<Locator>,
+    mode: DeleteMode,
+) -> Result<(), Error> {
+    let p = provider(&app, &handle, &id).await?;
+    for at in &items {
+        let r = p.delete(at, mode).await;
+        changed(&handle, &id, at.parent());
+        r?;
+    }
+    Ok(())
+}
+
+/// Opens with the default application. A remote file is copied into the cache first and watched
+/// (D16); returns whether it was such a copy.
+#[tauri::command]
+pub async fn open_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at: Locator) -> Result<bool, Error> {
+    let p = provider(&app, &handle, &id).await?;
+    let open = |path: &std::path::Path| {
+        handle
+            .opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map_err(|e| Error::new(ErrorKind::Unsupported, e.to_string()).hint("No application opens this file.", &[]))
+    };
+    if p.capabilities().local_paths {
+        open(std::path::Path::new(at.as_str()))?;
+        return Ok(false);
+    }
+    let entry = p.stat(&at).await?;
+    let local = app.opened.place(&id, &at, &entry.name)?;
+    p.download(&at, &local, no_progress(), CancellationToken::new()).await?;
+    let key = format!("{id}|{at}");
+    app.opened.watch(OpenedFile {
+        key,
+        source: id.clone(),
+        locator: at.clone(),
+        name: entry.name.clone(),
+        local: local.clone(),
+        remote_modified: entry.modified,
+        changed: false,
+    })?;
+    open(&local)?;
+    Ok(true)
+}
+
+/// "Changed – upload?": a job back to where the file came from. Overwrites without asking unless
+/// the remote file changed since it was opened; then the conflict dialog asks.
+#[tauri::command]
+pub async fn upload_opened(app: State<'_, App>, handle: AppHandle, key: String) -> Result<u64, Error> {
+    let f = app.opened.get(&key).ok_or_else(|| Error::new(ErrorKind::NotFound, key.clone()))?;
+    let p = provider(&app, &handle, &f.source).await?;
+    let now = p.stat(&f.locator).await.ok().and_then(|e| e.modified);
+    let untouched = now == f.remote_modified;
+    let dir = f.locator.parent().ok_or_else(|| Error::new(ErrorKind::InvalidName, "no folder"))?;
+    let id = app.engine.submit(JobRequest {
+        kind: JobKind::Copy,
+        items: vec![Endpoint { source: SourceId::new(OPENED), locator: Locator::new(f.local.to_string_lossy()) }],
+        target: Endpoint { source: f.source.clone(), locator: dir },
+        on_conflict: untouched.then_some(Resolution::Overwrite),
+    });
+    let engine = app.engine.clone();
+    let opened = app.opened.clone();
+    let p2 = p.clone();
+    tauri::async_runtime::spawn(async move {
+        let info = engine.wait(id).await;
+        if matches!(info.state, quaideck_core::transfer::JobState::Done) {
+            opened.settle(&key, p2.stat(&f.locator).await.ok().and_then(|e| e.modified));
+        }
+    });
+    Ok(id)
+}
+
+/// "Keep only here": no upload, watch for the next change.
+#[tauri::command]
+pub fn keep_opened(app: State<'_, App>, key: String) {
+    let modified = app.opened.get(&key).and_then(|f| f.remote_modified);
+    app.opened.settle(&key, modified);
+}
+
+#[tauri::command]
+pub fn opened_changed(app: State<'_, App>) -> Vec<OpenedFile> {
+    app.opened.changed()
+}
+
+#[tauri::command]
+pub fn transfer(app: State<'_, App>, request: JobRequest) -> u64 {
+    app.engine.submit(request)
+}
+
+#[tauri::command]
+pub fn cancel_job(app: State<'_, App>, id: u64) {
+    app.engine.cancel(id)
+}
+
+#[tauri::command]
+pub fn retry_job(app: State<'_, App>, id: u64) -> Result<(), Error> {
+    app.engine.retry(id)
+}
+
+#[tauri::command]
+pub fn jobs(app: State<'_, App>) -> Vec<JobInfo> {
+    app.engine.jobs()
+}
+
+#[tauri::command]
+pub fn clear_jobs(app: State<'_, App>) {
+    app.engine.clear_finished()
+}

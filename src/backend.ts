@@ -1,0 +1,780 @@
+// The only place that talks to the Rust core (docs/architektur.md, section 7). Every function has a
+// mock, so the interface runs in the browser preview without Tauri (`npx vite`): a small file system
+// in memory with sources, transfers that move along and a conflict now and then.
+
+import type { Appearance } from "@bespex/themes";
+
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+type Values = Record<string, unknown>;
+
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(command, args);
+}
+
+// ---- Events: from the core in Tauri, from the mocks in the preview ----
+
+const bus = new Map<string, Set<(payload: unknown) => void>>();
+
+function mockEmit(event: string, payload: unknown) {
+  bus.get(event)?.forEach((h) => h(payload));
+}
+
+async function listen<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
+  if (!inTauri) {
+    const set = bus.get(event) ?? new Set();
+    set.add(handler as (p: unknown) => void);
+    bus.set(event, set);
+    return () => void set.delete(handler as (p: unknown) => void);
+  }
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(event, (e) => handler(e.payload));
+}
+
+/** The preview keeps what the core would keep in localStorage. */
+function mockStore(name: string) {
+  const key = `quaideck.mock.${name}`;
+  const read = (): Values => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "{}");
+    } catch {
+      return {};
+    }
+  };
+  return {
+    all: async () => read(),
+    set: async (k: string, v: unknown) => {
+      const values = read();
+      if (v === null || v === undefined) delete values[k];
+      else values[k] = v;
+      localStorage.setItem(key, JSON.stringify(values));
+    },
+  };
+}
+
+const mockSettings = mockStore("settings");
+const mockState = mockStore("state");
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---- Settings and window state ----
+
+/** Settings in ~/.config/quaideck/config.toml. */
+export interface Settings {
+  language?: "en" | "de";
+  appearance?: Appearance;
+  proton_cli?: string;
+}
+
+export const settings = (): Promise<Settings> => (inTauri ? invoke<Settings>("settings") : (mockSettings.all() as Promise<Settings>));
+
+/** `null` removes the setting (back to the default). */
+export const setSetting = (key: keyof Settings, value: unknown): Promise<void> =>
+  inTauri ? invoke("set_setting", { key, value: value ?? null }) : mockSettings.set(key, value);
+
+/** The window's state in ~/.local/state/quaideck/ui.json: widths, what is folded, recent folders. */
+export const uiState = (): Promise<Values> => (inTauri ? invoke<Values>("ui_state") : mockState.all());
+
+export const setUiState = (key: string, value: unknown): Promise<void> =>
+  inTauri ? invoke("set_ui_state", { key, value: value ?? null }) : mockState.set(key, value);
+
+// ---- Types as the core sends them ----
+
+/** A next step for the user: English key into the dictionary, with values (`t(hint.key, hint.params)`). */
+export interface Hint {
+  key: string;
+  params: Record<string, string>;
+}
+
+export interface CoreError {
+  kind: string;
+  message: string;
+  hint: Hint | null;
+}
+
+export type Group = "local" | "server" | "cloud";
+
+export type Origin =
+  | { type: "place"; kind: "home" | "userDir" | "bookmark" | "mount"; path: string }
+  | { type: "sshHost"; alias: string; hostname: string | null; user: string | null; port: number | null; file: string; line: number }
+  | { type: "ownServer"; hostname: string; user: string | null; port: number }
+  | { type: "gone" }
+  | { type: "cloud"; cli: string };
+
+export interface SourceInfo {
+  id: string;
+  name: string;
+  group: Group;
+  origin: Origin;
+  hidden: boolean;
+  autoHidden: boolean;
+  new: boolean;
+  start: string | null;
+  shell: boolean;
+}
+
+/** Changes to a source, as kept in sources.toml; only the fields given change. */
+export interface SourceOverride {
+  name?: string;
+  hidden?: boolean;
+  shown?: boolean;
+  start?: string;
+  shell?: boolean;
+}
+
+export interface OwnServer {
+  name: string;
+  hostname: string;
+  port: number;
+  user?: string;
+  identity_file?: string;
+  proxy_jump?: string;
+}
+
+export type Reach = { state: "reachable" } | { state: "unreachable"; reason: string } | { state: "skipped" };
+
+export type SourceStatus =
+  | { state: "notConnected" | "reachable" | "unreachable" | "connecting" | "ready" }
+  | { state: "needsUser"; reason: "password" | "hostKey" | "login" }
+  | { state: "failed"; error: CoreError };
+
+export type EntryKind = { type: "file" } | { type: "dir" } | { type: "symlink"; target: "file" | "dir" | "other" | null } | { type: "other" };
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  locator: string;
+  kind: EntryKind;
+  size: number | null;
+  modified: string | null;
+  source: string;
+  flags: { hidden: boolean; nameUnreadable: boolean; notTransferable: boolean; readOnly: boolean; sizeEstimated: boolean };
+}
+
+export const isDirLike = (e: FileEntry) => e.kind.type === "dir" || (e.kind.type === "symlink" && e.kind.target === "dir");
+
+export interface Capabilities {
+  localPaths: boolean;
+  serverCopy: boolean;
+  serverMove: boolean;
+  trash: boolean;
+  dirSize: boolean;
+  checksum: boolean;
+}
+
+export type JobKind = "copy" | "move";
+export type Route = "server" | "direct" | "bridge";
+export type Resolution = "overwrite" | "skip" | "keepBoth";
+
+export interface Endpoint {
+  source: string;
+  locator: string;
+}
+
+export interface JobRequest {
+  kind: JobKind;
+  items: Endpoint[];
+  target: Endpoint;
+  onConflict?: Resolution | null;
+}
+
+export interface JobInfo {
+  id: number;
+  kind: JobKind;
+  items: string[];
+  sources: string[];
+  target: Endpoint;
+  state: { state: "waiting" | "running" | "done" | "cancelled" } | { state: "failed"; error: CoreError };
+  routes: Route[];
+  bytesDone: number;
+  bytesTotal: number;
+  filesDone: number;
+  filesTotal: number;
+  current: string | null;
+  skipped: { name: string; error: CoreError }[];
+  failed: { name: string; error: CoreError }[];
+}
+
+export interface OpenedFile {
+  key: string;
+  source: string;
+  locator: string;
+  name: string;
+  local: string;
+  changed: boolean;
+}
+
+export interface PromptText {
+  text: string;
+  echo: boolean;
+}
+
+export type Question =
+  | { kind: "hostKey"; source: string; host: string; port: number; algorithm: string; fingerprint: string }
+  | { kind: "password"; source: string; user: string; host: string; retry: boolean }
+  | { kind: "passphrase"; source: string; keyPath: string; retry: boolean }
+  | { kind: "keyboardInteractive"; source: string; user: string; host: string; name: string; instructions: string; prompts: PromptText[]; retry: boolean }
+  | {
+      kind: "conflict";
+      job: number;
+      name: string;
+      targetSource: string;
+      targetDir: string;
+      isDir: boolean;
+      newSize: number | null;
+      newModified: string | null;
+      oldSize: number | null;
+      oldModified: string | null;
+      more: number;
+    };
+
+export interface AskRequest {
+  id: number;
+  question: Question;
+}
+
+export type AnswerOut =
+  | { kind: "yes" }
+  | { kind: "no" }
+  | { kind: "secret"; value: string }
+  | { kind: "responses"; values: string[] }
+  | { kind: "resolve"; resolution: Resolution; forAll: boolean }
+  | { kind: "cancel" };
+
+export interface KeyReport {
+  agent: "running" | "off" | "missing";
+  agentKeys: number;
+  files: { path: string; encrypted: boolean; inAgent: boolean; tooOpen: boolean }[];
+  login: "agentKey" | "keyFile" | "lockedKey" | "noKey";
+  hostKnown: boolean;
+  hints: Hint[];
+}
+
+export interface ParsedInput {
+  alias: string | null;
+  user: string | null;
+  host: string;
+  port: number | null;
+  path: string | null;
+  identityFile: string | null;
+  proxyJump: string | null;
+}
+
+export type Step = "resolve" | "connect" | "banner" | "hostKey" | "login" | "sftp" | "listing" | "write" | "shell";
+
+export type StepReport = { step: Step } & (
+  | { state: "running" }
+  | { state: "ok"; detail: string | null }
+  | { state: "failed"; error: CoreError }
+  | { state: "skipped"; detail: string | null }
+);
+
+export type DiagnoseTarget = { kind: "source"; id: string } | { kind: "input"; name: string; input: ParsedInput };
+
+export interface HostBlock {
+  alias: string;
+  hostname: string;
+  user?: string;
+  port?: number;
+  identityFile?: string;
+  proxyJump?: string;
+}
+
+// ---- The preview's world: sources and a file system in memory ----
+
+const HOME = "/home/kai";
+const now = new Date().toISOString();
+const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
+
+const MOCK_SOURCES: SourceInfo[] = [
+  { id: "local:home", name: "Home", group: "local", origin: { type: "place", kind: "home", path: HOME }, hidden: false, autoHidden: false, new: false, start: null, shell: false },
+  {
+    id: `local:${HOME}/Dokumente`,
+    name: "Dokumente",
+    group: "local",
+    origin: { type: "place", kind: "userDir", path: `${HOME}/Dokumente` },
+    hidden: false,
+    autoHidden: false,
+    new: false,
+    start: null,
+    shell: false,
+  },
+  {
+    id: "ssh:hetzner-box",
+    name: "hetzner-box",
+    group: "server",
+    origin: { type: "sshHost", alias: "hetzner-box", hostname: "u123.your-storagebox.de", user: "u123", port: 23, file: "~/.ssh/config", line: 4 },
+    hidden: false,
+    autoHidden: false,
+    new: true,
+    start: null,
+    shell: false,
+  },
+  {
+    id: "ssh:build-01",
+    name: "build-01",
+    group: "server",
+    origin: { type: "sshHost", alias: "build-01", hostname: "10.0.0.7", user: null, port: null, file: "~/.ssh/config", line: 9 },
+    hidden: false,
+    autoHidden: false,
+    new: false,
+    start: null,
+    shell: true,
+  },
+  {
+    id: "ssh:github.com",
+    name: "github.com",
+    group: "server",
+    origin: { type: "sshHost", alias: "github.com", hostname: null, user: "git", port: null, file: "~/.ssh/config", line: 1 },
+    hidden: true,
+    autoHidden: true,
+    new: false,
+    start: null,
+    shell: false,
+  },
+  { id: "proton:default", name: "Proton Drive", group: "cloud", origin: { type: "cloud", cli: "~/apps/proton-drive" }, hidden: false, autoHidden: false, new: false, start: null, shell: false },
+];
+
+const ROOTS: Record<string, string> = {
+  "local:home": HOME,
+  [`local:${HOME}/Dokumente`]: `${HOME}/Dokumente`,
+  "ssh:hetzner-box": "/home",
+  "ssh:build-01": "/root",
+  "proton:default": "/my-files",
+};
+
+/** Per source: path → entries of that folder. The big folder is made when first opened. */
+const fs = new Map<string, Map<string, FileEntry[]>>();
+
+function entry(source: string, dir: string, name: string, kind: "file" | "dir", size: number | null, modified: string): FileEntry {
+  const path = `${dir === "/" ? "" : dir}/${name}`;
+  return {
+    name,
+    path,
+    locator: path,
+    kind: { type: kind },
+    size: kind === "file" ? size : null,
+    modified,
+    source,
+    flags: { hidden: name.startsWith("."), nameUnreadable: false, notTransferable: name.endsWith(".protondoc"), readOnly: false, sizeEstimated: false },
+  };
+}
+
+function tree(source: string, root: string, spec: Record<string, unknown>) {
+  const map = fs.get(source) ?? new Map<string, FileEntry[]>();
+  fs.set(source, map);
+  const walk = (dir: string, node: Record<string, unknown>) => {
+    const list: FileEntry[] = [];
+    for (const [name, value] of Object.entries(node)) {
+      if (typeof value === "number") list.push(entry(source, dir, name, "file", value, ago(name.length % 40)));
+      else {
+        list.push(entry(source, dir, name, "dir", null, ago(name.length % 20)));
+        walk(`${dir === "/" ? "" : dir}/${name}`, value as Record<string, unknown>);
+      }
+    }
+    map.set(dir, list);
+  };
+  walk(root, spec);
+}
+
+if (!inTauri) {
+  tree("local:home", HOME, {
+    Dokumente: { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } },
+    Bilder: { "Hafen.jpg": 3_412_998, "Kai am Abend.jpg": 2_104_552, Urlaub: { "Strand.jpg": 4_002_001 } },
+    Downloads: { "quaideck-0.1.0.AppImage": 92_310_221, "rechnung.pdf": 51_877 },
+    "Viele Dateien": {},
+    ".bashrc": 3_771,
+    "projekt.zip": 18_220_441,
+  });
+  tree(`local:${HOME}/Dokumente`, `${HOME}/Dokumente`, { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } });
+  tree("ssh:hetzner-box", "/home", { backups: { "2026": { "fotos-november.tar": 1_240_000_000 }, "2025": {} }, "readme.txt": 812 });
+  tree("ssh:build-01", "/root", { releases: { "v0.1.0": { "quaideck.deb": 12_331_022 } }, "build.log": 88_102 });
+  tree("proton:default", "/my-files", { Fotos: { "Hafen.jpg": 3_412_998 }, "Steuer 2025": { "Belege.zip": 8_000_123 }, "Notizen.protondoc": 1_200, "Rechnung.pdf": 51_877 });
+}
+
+function mockFolder(source: string, dir: string): FileEntry[] | undefined {
+  const map = fs.get(source);
+  if (!map) return undefined;
+  if (source === "local:home" && dir === `${HOME}/Viele Dateien` && (map.get(dir)?.length ?? 0) === 0) {
+    const list: FileEntry[] = [];
+    for (let i = 0; i < 50_000; i++) list.push(entry(source, dir, `datei-${String(i).padStart(5, "0")}.txt`, "file", (i * 7919) % 900_000, ago(i % 365)));
+    map.set(dir, list);
+  }
+  return map.get(dir);
+}
+
+function mockError(kind: string, message: string, key?: string, params: Record<string, string> = {}): CoreError {
+  return { kind, message, hint: key ? { key, params } : null };
+}
+
+/** A fresh copy of an entry under a new folder and name (for mock transfers). */
+function moved(e: FileEntry, source: string, dir: string, name = e.name): FileEntry {
+  const path = `${dir === "/" ? "" : dir}/${name}`;
+  return { ...e, name, path, locator: path, source, modified: now };
+}
+
+function copyTree(from: string, at: string, to: string, dir: string, name: string) {
+  const src = fs.get(from)?.get(at);
+  const map = fs.get(to)!;
+  const target = `${dir === "/" ? "" : dir}/${name}`;
+  map.set(target, []);
+  for (const e of src ?? []) {
+    map.get(target)!.push(moved(e, to, target));
+    if (isDirLike(e)) copyTree(from, e.locator, to, target, e.name);
+  }
+}
+
+// ---- Sources (M3) ----
+
+export const sources = (): Promise<SourceInfo[]> => (inTauri ? invoke<SourceInfo[]>("sources") : Promise.resolve(MOCK_SOURCES));
+
+/** The list again whenever discovery or the user's changes alter it. */
+export const onSourcesChanged = (handler: (list: SourceInfo[]) => void) => listen<SourceInfo[]>("sources_changed", handler);
+
+/** Without ids: the user took over the whole Quai (welcome window). */
+export const markSeen = (ids?: string[]): Promise<void> => {
+  if (inTauri) return invoke("mark_seen", { ids: ids ?? null });
+  for (const s of MOCK_SOURCES) if (!ids || ids.includes(s.id)) s.new = false;
+  mockEmit("sources_changed", [...MOCK_SOURCES]);
+  return Promise.resolve();
+};
+
+export const setSourceOverride = (id: string, change: SourceOverride): Promise<void> => {
+  if (inTauri) return invoke("set_source_override", { id, change });
+  const s = MOCK_SOURCES.find((x) => x.id === id);
+  if (s) {
+    if (change.shell !== undefined) s.shell = change.shell;
+    if (change.shown) s.autoHidden = false;
+    if (change.hidden !== undefined || change.shown) s.hidden = !!change.hidden || s.autoHidden;
+  }
+  mockEmit("sources_changed", [...MOCK_SOURCES]);
+  return Promise.resolve();
+};
+
+export const setSourceOrder = (ids: string[]): Promise<void> => (inTauri ? invoke("set_source_order", { ids }) : Promise.resolve());
+
+export const addServer = (server: OwnServer): Promise<string> =>
+  inTauri ? invoke<string>("add_server", { server }) : Promise.resolve(`ssh-own:mock-${Date.now()}`);
+
+export const removeSource = (id: string): Promise<void> => (inTauri ? invoke("remove_source", { id }) : Promise.resolve());
+
+/** Results come one by one through `onReach`; the promise ends when all are in. */
+export async function checkReachability(): Promise<void> {
+  if (inTauri) return invoke("check_reachability");
+  await wait(400);
+  mockEmit("source_reach", { id: "ssh:hetzner-box", reach: { state: "reachable" } });
+  await wait(300);
+  mockEmit("source_reach", { id: "ssh:build-01", reach: { state: "unreachable", reason: "timeout" } });
+}
+
+export const onReach = (handler: (r: { id: string; reach: Reach }) => void) => listen<{ id: string; reach: Reach }>("source_reach", handler);
+
+export const onSourceStatus = (handler: (r: { id: string; status: SourceStatus }) => void) => listen<{ id: string; status: SourceStatus }>("source_status", handler);
+
+export const checkKeys = (id: string): Promise<KeyReport> =>
+  inTauri
+    ? invoke<KeyReport>("check_keys", { id })
+    : Promise.resolve({ agent: "running", agentKeys: 2, files: [], login: "agentKey", hostKnown: true, hints: [] });
+
+export const parseConnectionInput = (text: string): Promise<ParsedInput | null> =>
+  inTauri
+    ? invoke<ParsedInput | null>("parse_connection_input", { text })
+    : Promise.resolve(text.trim() ? { alias: null, user: null, host: text.trim(), port: null, path: null, identityFile: null, proxyJump: null } : null);
+
+/** Runs the diagnosis chain; every step's start and end arrives at `onStep`. True: all steps passed. */
+export async function diagnose(target: DiagnoseTarget, options: { writeTest: boolean; checkShell: boolean }, onStep: (r: StepReport) => void): Promise<boolean> {
+  if (!inTauri) {
+    for (const step of ["resolve", "connect", "banner", "hostKey", "login", "sftp", "listing"] as Step[]) onStep({ step, state: "ok", detail: null });
+    return true;
+  }
+  const { Channel } = await import("@tauri-apps/api/core");
+  const steps = new Channel<StepReport>();
+  steps.onmessage = onStep;
+  return invoke<boolean>("diagnose", { target, writeTest: options.writeTest, checkShell: options.checkShell, steps });
+}
+
+export const sshConfigPreview = (block: HostBlock): Promise<{ text: string; beforeLine: number | null }> =>
+  inTauri ? invoke("ssh_config_preview", { block }) : Promise.resolve({ text: `Host ${block.alias}\n    HostName ${block.hostname}\n`, beforeLine: null });
+
+/** Adds the host to ~/.ssh/config; the path of the backup, if there was a file before. */
+export const sshConfigAppend = (block: HostBlock): Promise<string | null> => (inTauri ? invoke("ssh_config_append", { block }) : Promise.resolve(null));
+
+// ---- Proton Drive (M4) ----
+
+/** `cli` null: no proton-drive CLI found. */
+export const protonStatus = (): Promise<{ cli: string | null; status: SourceStatus }> =>
+  inTauri ? invoke("proton_status") : Promise.resolve({ cli: "~/apps/proton-drive", status: { state: "ready" } });
+
+/** Runs `auth login` (the browser opens); every line of the CLI arrives at `onLine`. */
+export async function protonLogin(onLine: (line: string) => void): Promise<void> {
+  if (!inTauri) {
+    onLine("Open https://account.proton.me/… to sign in.");
+    return;
+  }
+  const { Channel } = await import("@tauri-apps/api/core");
+  const lines = new Channel<string>();
+  lines.onmessage = onLine;
+  return invoke("proton_login", { lines });
+}
+
+export const protonLoginCancel = (): Promise<void> => (inTauri ? invoke("proton_login_cancel") : Promise.resolve());
+
+// ---- Questions of the core (host key, password, conflict …) ----
+
+export const onAsk = (handler: (r: AskRequest) => void) => listen<AskRequest>("ask", handler);
+
+/** The mock's open questions and what waits for their answers. */
+const mockAnswers = new Map<number, (a: AnswerOut) => void>();
+let mockAskId = 1;
+function mockAsk(question: Question): Promise<AnswerOut> {
+  const id = mockAskId++;
+  return new Promise((resolve) => {
+    mockAnswers.set(id, resolve);
+    mockEmit("ask", { id, question });
+  });
+}
+
+export const answer = (id: number, a: AnswerOut): Promise<boolean> => {
+  if (inTauri) return invoke<boolean>("answer", { id, answer: a });
+  mockAnswers.get(id)?.(a);
+  mockAnswers.delete(id);
+  return Promise.resolve(true);
+};
+
+// ---- Files (M6) ----
+
+export const sourceCapabilities = (id: string): Promise<Capabilities> =>
+  inTauri
+    ? invoke<Capabilities>("source_capabilities", { id })
+    : Promise.resolve({
+        localPaths: id.startsWith("local:"),
+        serverCopy: true,
+        serverMove: true,
+        trash: !id.startsWith("ssh"),
+        dirSize: true,
+        checksum: id.startsWith("local:"),
+      });
+
+export const connectSource = (id: string): Promise<void> => (inTauri ? invoke("connect_source", { id }) : Promise.resolve());
+
+export const sourceRoot = (id: string): Promise<string> => (inTauri ? invoke<string>("source_root", { id }) : Promise.resolve(ROOTS[id] ?? "/"));
+
+/** Lists `dir`; the entries arrive in batches at `onBatch`. */
+export async function listDir(id: string, dir: string, onBatch: (batch: FileEntry[]) => void): Promise<void> {
+  if (inTauri) {
+    const { Channel } = await import("@tauri-apps/api/core");
+    const batches = new Channel<FileEntry[]>();
+    batches.onmessage = onBatch;
+    return invoke("list_dir", { id, dir, batches });
+  }
+  await wait(id.startsWith("ssh") ? 600 : id.startsWith("proton") ? 500 : 60);
+  if (id === "ssh:build-01") throw mockError("timeout", "no answer from 10.0.0.7:22", "{host} does not answer. Check the network, a VPN or a firewall.", { host: "10.0.0.7" });
+  const list = mockFolder(id, dir);
+  if (!list) throw mockError("notFound", `${dir}: no such folder`);
+  for (let i = 0; i < Math.max(1, list.length); i += 500) {
+    onBatch(list.slice(i, i + 500));
+    if (list.length > 500) await wait(5);
+  }
+}
+
+export const statEntry = (id: string, at: string): Promise<FileEntry> => {
+  if (inTauri) return invoke<FileEntry>("stat_entry", { id, at });
+  const dir = at.slice(0, at.lastIndexOf("/")) || "/";
+  const found = mockFolder(id, dir)?.find((e) => e.locator === at);
+  return found ? Promise.resolve(found) : Promise.reject(mockError("notFound", at));
+};
+
+const parentOf = (at: string) => at.slice(0, at.lastIndexOf("/")) || "/";
+
+export async function makeFolder(id: string, parent: string, name: string): Promise<FileEntry> {
+  if (inTauri) return invoke<FileEntry>("make_folder", { id, parent, name });
+  const list = mockFolder(id, parent)!;
+  if (list.some((e) => e.name === name)) throw mockError("alreadyExists", name, "“{name}” already exists here.", { name });
+  const e = entry(id, parent, name, "dir", null, now);
+  list.push(e);
+  fs.get(id)!.set(e.locator, []);
+  mockEmit("dir_changed", { source: id, dir: parent });
+  return e;
+}
+
+export async function renameEntry(id: string, at: string, name: string): Promise<void> {
+  if (inTauri) return invoke("rename_entry", { id, at, name });
+  const dir = parentOf(at);
+  const list = mockFolder(id, dir)!;
+  if (list.some((e) => e.name === name)) throw mockError("alreadyExists", name, "“{name}” already exists here.", { name });
+  const i = list.findIndex((e) => e.locator === at);
+  list[i] = moved(list[i], id, dir, name);
+  mockEmit("dir_changed", { source: id, dir });
+}
+
+export async function deleteEntries(id: string, items: string[], mode: "trash" | "permanent"): Promise<void> {
+  if (inTauri) return invoke("delete_entries", { id, items, mode });
+  for (const at of items) {
+    const dir = parentOf(at);
+    const list = mockFolder(id, dir)!;
+    list.splice(
+      list.findIndex((e) => e.locator === at),
+      1,
+    );
+    mockEmit("dir_changed", { source: id, dir });
+  }
+}
+
+/** Opens with the default application; true if a remote file was copied into the cache (D16). */
+export async function openEntry(id: string, at: string): Promise<boolean> {
+  if (inTauri) return invoke<boolean>("open_entry", { id, at });
+  if (id.startsWith("local:")) return false;
+  const name = at.slice(at.lastIndexOf("/") + 1);
+  await wait(1800); // the preview's download
+  setTimeout(() => mockEmit("opened_changed", { key: `${id}|${at}`, source: id, locator: at, name, local: `~/.cache/quaideck/open/${name}`, changed: true }), 2500);
+  return true;
+}
+
+export const uploadOpened = (key: string): Promise<number> => {
+  if (inTauri) return invoke<number>("upload_opened", { key });
+  const [source, locator] = key.split("|");
+  const name = locator.slice(locator.lastIndexOf("/") + 1);
+  return transfer({ kind: "copy", items: [{ source: "local:opened", locator: `/cache/${name}` }], target: { source, locator: parentOf(locator) }, onConflict: "overwrite" });
+};
+
+export const keepOpened = (key: string): Promise<void> => (inTauri ? invoke("keep_opened", { key }) : Promise.resolve());
+
+export const openedChanged = (): Promise<OpenedFile[]> => (inTauri ? invoke<OpenedFile[]>("opened_changed") : Promise.resolve([]));
+
+export const onOpenedChanged = (handler: (f: OpenedFile) => void) => listen<OpenedFile>("opened_changed", handler);
+
+export const onDirChanged = (handler: (r: { source: string; dir: string }) => void) => listen<{ source: string; dir: string }>("dir_changed", handler);
+
+// ---- Transfers (M5) ----
+
+export const onJobUpdated = (handler: (job: JobInfo) => void) => listen<JobInfo>("job_updated", handler);
+
+let mockJobId = 1;
+const mockCancelled = new Set<number>();
+
+/** The preview's transfer: asks on a conflict, moves along in about two seconds, copies in memory. */
+async function mockTransfer(id: number, request: JobRequest) {
+  const job: JobInfo = {
+    id,
+    kind: request.kind,
+    items: request.items.map((i) => i.locator.slice(i.locator.lastIndexOf("/") + 1)),
+    sources: [...new Set(request.items.map((i) => i.source))],
+    target: request.target,
+    state: { state: "running" },
+    routes: [request.items[0]?.source === request.target.source ? "server" : request.items[0]?.source.startsWith("local") || request.target.source.startsWith("local") ? "direct" : "bridge"],
+    bytesDone: 0,
+    bytesTotal: 0,
+    filesDone: 0,
+    filesTotal: request.items.length,
+    current: null,
+    skipped: [],
+    failed: [],
+  };
+  const emit = () => mockEmit("job_updated", { ...job });
+  const targetList = mockFolder(request.target.source, request.target.locator) ?? [];
+  const plan: { item: Endpoint; e: FileEntry; name: string }[] = [];
+  let forAll: Resolution | null = request.onConflict ?? null;
+  for (const [n, item] of request.items.entries()) {
+    const e = mockFolder(item.source, parentOf(item.locator))?.find((x) => x.locator === item.locator) ?? entry(item.source, parentOf(item.locator), job.items[n], "file", 1000, now);
+    let name = e.name;
+    const old = targetList.find((x) => x.name === e.name);
+    if (old) {
+      let r = forAll;
+      if (!r) {
+        const a = await mockAsk({
+          kind: "conflict",
+          job: id,
+          name: e.name,
+          targetSource: request.target.source,
+          targetDir: request.target.locator,
+          isDir: isDirLike(e),
+          newSize: e.size,
+          newModified: e.modified,
+          oldSize: old.size,
+          oldModified: old.modified,
+          more: request.items.length - n - 1,
+        });
+        if (a.kind !== "resolve") {
+          job.state = { state: "cancelled" };
+          return emit();
+        }
+        r = a.resolution;
+        if (a.forAll) forAll = r;
+      }
+      if (r === "skip") {
+        job.skipped.push({ name: e.name, error: mockError("alreadyExists", e.name) });
+        continue;
+      }
+      if (r === "keepBoth") {
+        const dot = e.name.lastIndexOf(".");
+        for (let k = 2; ; k++) {
+          name = dot > 0 ? `${e.name.slice(0, dot)} (${k})${e.name.slice(dot)}` : `${e.name} (${k})`;
+          if (!targetList.some((x) => x.name === name)) break;
+        }
+      } else targetList.splice(targetList.indexOf(old), 1);
+    }
+    plan.push({ item, e, name });
+  }
+  job.bytesTotal = plan.reduce((s, p) => s + (p.e.size ?? 0), 0);
+  emit();
+  for (let step = 1; step <= 20; step++) {
+    await wait(100);
+    if (mockCancelled.has(id)) {
+      job.state = { state: "cancelled" };
+      return emit();
+    }
+    job.bytesDone = Math.round((job.bytesTotal * step) / 20);
+    job.current = plan[Math.min(plan.length - 1, Math.floor((step / 20) * plan.length))]?.name ?? null;
+    emit();
+  }
+  for (const p of plan) {
+    targetList.push(moved(p.e, request.target.source, request.target.locator, p.name));
+    if (isDirLike(p.e)) copyTree(p.item.source, p.e.locator, request.target.source, request.target.locator, p.name);
+    if (request.kind === "move") {
+      const list = mockFolder(p.item.source, parentOf(p.item.locator));
+      list?.splice(list.indexOf(p.e), 1);
+      mockEmit("dir_changed", { source: p.item.source, dir: parentOf(p.item.locator) });
+    }
+  }
+  job.filesDone = plan.length;
+  job.current = null;
+  job.state = { state: "done" };
+  emit();
+  mockEmit("dir_changed", { source: request.target.source, dir: request.target.locator });
+}
+
+export function transfer(request: JobRequest): Promise<number> {
+  if (inTauri) return invoke<number>("transfer", { request });
+  const id = mockJobId++;
+  mockEmit("job_updated", {
+    id,
+    kind: request.kind,
+    items: request.items.map((i) => i.locator.slice(i.locator.lastIndexOf("/") + 1)),
+    sources: [],
+    target: request.target,
+    state: { state: "waiting" },
+    routes: [],
+    bytesDone: 0,
+    bytesTotal: 0,
+    filesDone: 0,
+    filesTotal: request.items.length,
+    current: null,
+    skipped: [],
+    failed: [],
+  } satisfies JobInfo);
+  void mockTransfer(id, request);
+  return Promise.resolve(id);
+}
+
+export const cancelJob = (id: number): Promise<void> => {
+  if (inTauri) return invoke("cancel_job", { id });
+  mockCancelled.add(id);
+  return Promise.resolve();
+};
+
+export const retryJob = (id: number): Promise<void> => (inTauri ? invoke("retry_job", { id }) : Promise.resolve());
+
+export const jobs = (): Promise<JobInfo[]> => (inTauri ? invoke<JobInfo[]>("jobs") : Promise.resolve([]));
+
+export const clearJobs = (): Promise<void> => (inTauri ? invoke("clear_jobs") : Promise.resolve());

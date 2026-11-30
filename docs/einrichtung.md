@@ -1,0 +1,116 @@
+# Einrichtung, Auto-Konfiguration und Anbinden von Quellen
+
+Stand: 2026-11-30 · Status: abgestimmt
+
+Leitsatz wie in CodeDeck (KONZEPT 4.8): **QuaiDeck sieht selbst nach und zeigt das Ergebnis, statt zu
+fragen.** Jeder Schritt lässt sich überspringen und später wieder aufrufen.
+
+## 1. Erkennung (läuft bei jedem Start und auf Anstoß)
+
+Alle Erkennungen laufen parallel, sind schnell (keine Netzwerkzugriffe außer dem optionalen
+Erreichbarkeitstest) und liefern Vorschläge, keine fertigen Einträge.
+
+| Bereich | Quelle der Erkennung | Ergebnis |
+|---|---|---|
+| Lokal | `$HOME`, XDG-Benutzerverzeichnisse (`user-dirs.dirs`), GTK-Lesezeichen (`~/.config/gtk-3.0/bookmarks`), eingehängte Datenträger (`/proc/self/mountinfo`, Filter auf `/media`, `/run/media`, `/mnt`) | Home und Lesezeichen vorgewählt, Datenträger als Vorschlag |
+| Server | `~/.ssh/config` samt `Include`. Hosts ohne Wildcard werden Quellen, Wildcard-Blöcke vererben nur ihre Einstellungen. Ausgewertet werden `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump` | eine Quelle je Host, gruppiert wie in der Datei |
+| Schlüssel | `SSH_AUTH_SOCK` (Agent da? wie viele Schlüssel?), Schlüsseldateien in `~/.ssh`, Rechte der Dateien | Hinweis je Host, ob ein passender Schlüssel verfügbar ist |
+| Host-Keys | `~/.ssh/known_hosts` (auch gehashte Einträge) | Host bekannt oder beim ersten Verbinden zu bestätigen |
+| Cloud | `proton-drive` im `PATH` und an üblichen Orten (`~/apps`, `~/.local/bin`, `~/bin`, `/opt`); ein in `config.toml` gesetzter Pfad hat Vorrang | Proton Drive mit Status: bereit, anmelden, CLI fehlt |
+| Hilfsprogramme | `ssh-keygen`, `ssh-copy-id`, `xdg-open` | für Assistent und „Öffnen mit“ |
+
+**Laufend:** QuaiDeck beobachtet `~/.ssh/config` (mit Includes) und die Liste der eingehängten Datenträger
+(`notify`). Neue Hosts und Datenträger erscheinen im Quai mit grünem „neu“. Ein entfernter Host bleibt
+als „nicht mehr in ssh-config“ stehen, bis man ihn entfernt; er wird nie still gelöscht, weil an der
+Quelle gemerkte Pfade hängen.
+
+**Status ohne aufdringliches Verbinden:** Beim Start baut QuaiDeck keine SSH-Sitzungen auf. Ein optionaler,
+günstiger Erreichbarkeitstest (TCP-Verbindung auf den Port, 3 s Timeout, höchstens 4 gleichzeitig) setzt
+den Punkt auf „erreichbar“ oder „nicht erreichbar“. Hosts hinter `ProxyJump` werden nicht getestet. Verbunden
+wird erst beim Öffnen.
+
+## 2. Ersteinrichtung (Willkommensfenster, eine Seite)
+
+Gleiches Muster wie CodeDecks Willkommensfenster: Blöcke mit Ergebnis, Status, Erläuterung, kopierbarem
+Befehl und „Erneut prüfen“.
+
+| Block | Was QuaiDeck zeigt und tut |
+|---|---|
+| **Lokal** | gefundene Orte mit Häkchen. Home ist immer dabei. |
+| **Server** | „6 Hosts in ~/.ssh/config gefunden“, Liste mit Häkchen (vorgewählt: alle). Je Host ein Satz zum Schlüssel („Agent hat passenden Schlüssel“, „IdentityFile fehlt“). Knopf „Erreichbarkeit testen“. Hinweis, wenn kein ssh-agent läuft, samt Befehl. |
+| **Cloud** | Proton Drive: Status und genau ein nächster Schritt: CLI-Pfad wählen, anmelden (startet `auth login`, der Browser öffnet sich) oder bereit. Nach dem Login prüft QuaiDeck von selbst nach. |
+| **Aussehen** | `<sx-appearance>` mit Farbthema und Stil, Vorgabe `auto` und `calm`. |
+
+Am Ende steht „Quai übernehmen“. Danach ist das Fenster über *Einstellungen → Einrichtung* wieder
+erreichbar. Ein Tutorial ist für v0.1 nicht vorgesehen; stattdessen steht in leeren Zuständen jeweils ein
+Satz mit nächstem Schritt („Zieh Dateien auf eine Quelle im Quai, um sie dorthin zu kopieren“).
+
+## 3. Assistent „Quelle anbinden“ (schwebendes Panel)
+
+### 3.1 SSH/SFTP
+
+**Eingabe:** ein einziges Feld, das versteht, was man ohnehin kopiert hat: `user@host`, `user@host:port`,
+`sftp://user@host:port/pfad`, eine ganze Zeile `ssh -p 2222 -i ~/.ssh/key user@host` oder den Namen eines
+Hosts aus der ssh-config. Daneben aufklappbar die Einzelfelder. Als Vorlage gibt es **Hetzner Storage
+Box**: Port 23, Benutzer `uXXXXX`, nur SFTP, keine Shell.
+
+**Diagnosekette:** Sie läuft Schritt für Schritt sichtbar. Jeder Schritt zeigt Häkchen, Fehler oder
+„braucht dich“, und im Fehlerfall Ursache und Abhilfe:
+
+| Schritt | Fehler → Abhilfe |
+|---|---|
+| Name auflösen | DNS-Fehler → Schreibweise prüfen, `HostName` setzen |
+| TCP zum Port | Zeitüberschreitung/verweigert → Port, Firewall, VPN; Hinweis auf Port 23 bei Storage Box |
+| SSH-Kennung | kein SSH-Dienst → falscher Port |
+| Host-Key | unbekannt → Fingerabdruck (SHA256) zeigen, bestätigen, in `known_hosts` eintragen; **geändert → rot, keine Verbindung**, Hinweis auf `ssh-keygen -R` |
+| Anmeldeverfahren | Server bietet nur Passwort an → Passwort abfragen oder Schlüssel einrichten (siehe unten); Agent gesperrt → `ssh-add`; Schlüsseldatei mit zu offenen Rechten → `chmod 600` |
+| SFTP-Subsystem | fehlt → Server-Konfiguration (`Subsystem sftp`), Text zum Weitergeben |
+| Probe-Listing | Startverzeichnis lesen, Schreibrecht testen (anlegen und löschen einer Probedatei, nur auf Wunsch) |
+
+Die Diagnose nutzt **nur SSH und SFTP, nie Shell-Befehle auf dem Server**. Das ist nötig für Storage
+Boxen und Server ohne Shell. Am Ende bietet der Assistent den Schalter „Shell-Befehle erlauben“ an
+(D7, Vorgabe aus). Eingeschaltet prüft er einmal mit `true`, ob eine Shell antwortet, und nennt, was
+dadurch schneller wird (Kopien auf dem Server, Ordnergrößen, Prüfsummen).
+
+**Passwort, Passphrase, 2FA (D5):** Bietet der Server nur Passwort oder Keyboard-Interactive (z. B.
+2FA) an oder ist der Schlüssel mit einer Passphrase gesperrt und nicht im Agent, fragt QuaiDeck danach.
+Passwort und Passphrase hält es bis zum Beenden im Arbeitsspeicher, damit Wiederverbindungen ohne
+Rückfrage laufen, nie auf der Platte. Daneben steht der Hinweis, dass ein Schlüssel im Agent bequemer
+und sicherer ist.
+
+**Schlüssel einrichten:** Hat man nur ein Passwort, zeigt QuaiDeck einen kurzen Weg mit zwei Befehlen:
+Schlüssel erzeugen (`ssh-keygen -t ed25519 -f ~/.ssh/quaideck_<host>`, auf Knopfdruck), dann
+`ssh-copy-id` im Terminal (das Passwort tippt man dort einmal ein; QuaiDeck sieht und speichert es nicht). Bei
+Storage Boxen lautet der Befehl `ssh-copy-id -p 23 -s`. Danach läuft die Diagnose von selbst erneut.
+
+**Speichern:** Wahl zwischen
+- *in QuaiDeck* (Vorgabe): `~/.config/quaideck/sources.toml`, ohne Geheimnisse;
+- *in ~/.ssh/config*: als neuer `Host`-Block, vor dem ersten `Host *` bzw. `Match all` (sonst gewännen
+  dessen Vorgaben, in der ssh-config gilt der erste Wert), sonst am Ende. Die Vorschau zeigt Block und
+  Stelle. Vorher entsteht eine Sicherung `~/.ssh/config.quaideck-<zeit>.bak`. Danach liest OpenSSH die
+  Datei zur Kontrolle (`ssh -F … -G <name>`); stimmt der Host nicht, kommt die Sicherung zurück. So kann
+  man den Host danach auch im Terminal mit `ssh <name>` nutzen.
+
+### 3.2 Proton Drive
+
+1. `proton-drive` suchen (siehe Erkennung). Fehlt es: Pfad wählen oder Weg zur Installation zeigen.
+2. Anmeldung prüfen (`fs list -j /my-files`). Fehlt sie: „Anmelden“ startet `auth login` als
+   Unterprozess und zeigt seine Ausgabe im Panel. Der Browser öffnet sich, und QuaiDeck wartet auf das Ende
+   und prüft dann erneut. Ein Terminal ist nicht nötig.
+3. Startordner wählen, Vorgabe `/my-files`. Die übrigen Bereiche (`/shared-with-me`, `/trash` …) sind
+   als Unterordner der Quelle erreichbar. Einzelheiten zum CLI: `docs/proton-cli.md`.
+
+## 4. Konfiguration auf der Platte
+
+| Datei | Inhalt |
+|---|---|
+| `~/.config/quaideck/config.toml` | Aussehen, Pfad zum Proton-CLI, Parallelität. Drag & Drop kopiert, mit Shift verschiebt es (fest, keine Einstellung) |
+| `~/.config/quaideck/sources.toml` | eigene Quellen, Reihenfolge und Ausblendungen der erkannten Quellen, Startpfade, „Shell-Befehle erlauben“ je Host (D7) |
+| `~/.local/state/quaideck/` | `ui.json` (Fensteraufteilung, Breiten), `seen.json` (gesehene Quellen, für „neu“), zuletzt geöffnete Pfade je Quelle, Protokoll |
+| `~/.cache/quaideck/bridge/` | temporäre Dateien der Remote-zu-Remote-Brücke (nach jedem Job und beim Start aufgeräumt; D9) |
+| `~/.cache/quaideck/open/` | Kopien entfernter Dateien, die mit der Standard-Anwendung geöffnet wurden (D16) |
+
+Erkannte Quellen werden nicht kopiert, sondern bei jedem Start neu gelesen. `sources.toml` merkt sich
+nur, was der Nutzer daran geändert hat (ausgeblendet, umbenannt, Startpfad). So bleibt `~/.ssh/config`
+die einzige Wahrheit für Host-Daten. Plant das kit `bespex-desktop` (Konfiguration, Einzelinstanz), wird
+es übernommen, sobald es da ist.

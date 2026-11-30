@@ -1,0 +1,157 @@
+# Gestaltung
+
+Stand: 2026-11-30 · Status: abgestimmt
+
+Angelehnt an CodeDeck (`../CodeDeck/docs/KONZEPT.md` 4.7) und das be spex kit (`../kit/themes`). Die
+Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien, kein Leitstand.
+
+## Grundlage: be spex kit
+
+- Farbthema und Stil kommen aus `@bespex/themes`: dieselbe Auswahl wie in den anderen be-spex-Apps,
+  gespeichert von QuaiDeck selbst. Die Auswahl selbst ist `<sx-appearance>`.
+- Komponenten verwenden nur Rollen (`var(--sx-…)`), niemals Farbwerte. Eigene Stufen heißen `--qd-*`.
+- Genutzte Stilachsen: `shape`, `structure`, `density` (wichtig bei Dateilisten), `chrome` (Quai und
+  Kopfzeilen als `.sx-chrome`), `effects` (gedämpft). `color` und `emphasis` erst, wenn sie gebraucht werden.
+- **App-Farbe Sand (D13)** wie die Ordner von Mint-X-Sand: Akzent `#b38e37`, hell `#e0cea4`. Sie erscheint
+  im Symbol, auf der Website und der App-Seite, nie im Schriftzug und nicht als Akzent der Oberfläche
+  (den liefert das gewählte Farbthema).
+- **Symbol (D23):** ein Papierschiff in der Form „Fläche“ der Arbeitsplatz-Apps: dunkle Fläche mit
+  Lichtkante, Rumpf in Sand, Segel halb Sand, halb Orange mit Leuchten, darunter eine dezent dunklere
+  Faltung. Eigene vereinfachte Fassung für 16 und 24 px und eine symbolische Fassung in
+  `design/icon/`; die PNGs macht `tools/icons.sh`.
+
+## Regeln
+
+1. **Der Quai ist das Radar, das Deck ist die Bühne.** Der Quai (links) und die Transfer-Leiste (rechts)
+   dürfen rufen: Statuspunkte, Badges, der warme Ton „braucht dich“. Das Deck bleibt ruhig. Es trennt nur
+   durch Ton, Abstand und Schrift; es gibt keine farbigen Kästen und keine Rahmen in Zustandsfarbe. Das
+   aktive Pane erkennt man an einem feinen Akzentstrich in seiner Pfadleiste, nicht an einem Rahmen.
+2. **Farbe sagt was, überall gleich.**
+
+   | Bedeutung | Rolle | Beispiele |
+   |---|---|---|
+   | neutral, Quelle, Bestand | `ink-2`/`ink-3` | Dateien, Größen, nicht verbundene Quelle |
+   | dein Handeln | `accent` | Auswahl, Drop-Ziel, Hauptknopf |
+   | braucht dich | `warn` (Amber) | Anmeldung nötig, Host-Key bestätigen, Konflikt |
+   | bereit, fertig, neu | `ok` (Grün) | verbunden, Transfer fertig, neu gefundener Host |
+   | läuft | `info` | Laden, Transfer läuft |
+   | Fehler, verloren | `danger` (Rot) | Verbindung abgebrochen, CLI-Fehler |
+
+   Farbe tragen nur Zeichen und kurze Wörter: ein Punkt vor der Quelle, ein farbiges Wort in der
+   Transferzeile. Farbflächen gibt es höchstens einmal pro Bildschirm, für die Entscheidung
+   (Konfliktdialog, Host-Key bestätigen).
+3. **Auf einen Blick, dann auf Wunsch.** Eine Zeile zeigt das eine, was zählt, in fester Länge:
+   Dateiname, Größe, Datum; Quelle mit Statuspunkt; Transfer mit Name, Balken, Rest. Pfade kürzen in der
+   Mitte (`/srv/…/backups/2026`). Einzelheiten wie die vollständige Fehlermeldung, Rechte oder der
+   genaue Ziel-Pfad stehen im Tooltip, in einer aufklappbaren Zeile oder im schwebenden Panel.
+4. **Größen gehören dem Benutzer.** Quai, Panes und Transfer-Leiste lassen sich in der Breite ziehen;
+   ein Doppelklick auf den Trenner setzt die Standardbreite zurück. Die Trenner sind haarfein und zeigen
+   sich erst beim Überfahren. Die Transfer-Leiste klappt zu einer schmalen Leiste mit Symbol und Badge
+   zusammen, nicht zu nichts. Aufteilung und Breiten werden gemerkt. Was bei schmalen Fenstern
+   passiert, steht unter „Fenstergrößen“.
+5. **Schwebend statt eingebaut**, wenn etwas selten gebraucht wird: Quelle anbinden, Diagnose einer
+   Verbindung und Einstellungen öffnen sich als Panel über dem Deck, nicht als eigener Bildschirm.
+6. **Ehrlich warten.** Jeder Ladezustand gehört zu einem Ort: ein dünner Balken unter der Pfadleiste
+   des Panes, ein pulsierender Punkt an der Quelle. Es gibt nirgends einen globalen Spinner, und die
+   alte Liste bleibt beim Nachladen stehen (abgeblendet), statt zu verschwinden. Dauert etwas länger als
+   etwa 2 s, kommt ein Satz dazu, was gerade passiert („Verbinde mit storage … (Port 23)“), und ein
+   Abbrechen.
+   Holt QuaiDeck eine einzelne Datei, um mit ihr zu arbeiten (Öffnen mit, D16), zeigt ihre Zeile das:
+   Das Symbol wird zu einem leise pulsierenden Pfeil nach unten, und unter der Zeile wandert ein feiner
+   Lichtstreifen in der Farbe für „läuft“. Erst nach 0,25 s, damit Lokales nicht flackert; bei
+   reduzierter Bewegung ein ruhender Streifen.
+7. **Fachsprache, wo es zählt.** Die Metaphern gelten nur für Orte: Quai und Deck. Für Transfers,
+   Fehler, Pfade und Rechte gelten die technischen Begriffe, und Fehlermeldungen nennen Ursache und
+   nächsten Schritt („Server bietet nur Passwort-Anmeldung an. Schlüssel einrichten …“).
+
+## Aufbau des Fensters
+
+```
+┌ Quai ──────────┬ Deck ─────────────────────────────────────┬ Transfers ┐
+│ LOKAL          │ ▸ home / projekte / quaideck    [≡][⫼]    │ 2 laufen  │
+│ ● Home         │ ───────────────────────────────────────── │ ───────── │
+│ ● Dokumente    │ Name                 Größe   Geändert     │ bild.raw  │
+│ SERVER         │ docs/                    —   heute 16:57  │ ▓▓▓░ 62 % │
+│ ● hetzner-box  │ ROADMAP.md           6 KB   heute 17:20   │ ssh → pd  │
+│ ○ build-01     │ …                                         │           │
+│ CLOUD          │                                           │           │
+│ ◐ Proton Drive │                                           │           │
+│ + Anbinden     │                                           │           │
+└────────────────┴───────────────────────────────────────────┴───────────┘
+```
+
+Der Quai hat Zwischenüberschriften in Kapitälchen statt Karten. Unten steht immer „+ Quelle anbinden“.
+Neu erkannte Quellen erscheinen mit grünem „neu“ und bleiben dort, bis man sie übernimmt oder ausblendet.
+
+## Fenstergrößen (entschieden, D15)
+
+Mindestgröße des Fensters: 640 × 420 px. Darunter lässt es sich nicht verkleinern.
+
+| Bereich | Mindestbreite | Standardbreite |
+|---|---|---|
+| Quai offen / als Symbolleiste | 180 px / 48 px | 240 px |
+| Pane | 320 px | Rest, bei zwei Panes hälftig |
+| Transfer-Leiste offen / schmal | 260 px / 40 px | 320 px |
+
+Wird das Fenster schmaler, gibt QuaiDeck in dieser Reihenfolge Platz ab. Jede Stufe greift erst, wenn
+die Mindestbreiten sonst unterschritten würden:
+
+1. **Transfer-Leiste wird schmal** (Symbol und Badge). Aufgeklappt legt sie sich als Panel über das Deck,
+   statt es zu verdrängen, und schließt mit Esc.
+2. **Quai wird zur Symbolleiste** (Symbol der Quelle, Statuspunkt; Name im Tooltip). Aufgeklappt
+   ebenfalls als Panel über dem Deck.
+3. **Spalten der Dateiliste fallen weg:** unter 420 px Pane-Breite das Datum, unter 340 px die Größe. Der
+   Name bleibt immer; das Weggefallene steht im Tooltip der Zeile.
+4. **Zwei Panes werden zu Reitern:** Passen zwei Panes nicht mehr nebeneinander, zeigt das Deck eines und
+   darüber zwei Reiter mit Quelle und Ordnername. Tab oder Klick wechselt. Drag & Drop geht auf den Reiter
+   des anderen Panes; Verweilen darauf schaltet um. Wird das Fenster wieder breit, stehen beide Panes
+   wieder nebeneinander.
+
+Was man in einer Stufe selbst auf- oder zuklappt, gilt, bis das Fenster wieder breit genug ist (wie bei
+CodeDeck). In der Höhe scrollen Quai, Liste und Warteschlange jeweils für sich; Pfadleiste,
+Spaltenköpfe und Kopf der Transfer-Leiste bleiben stehen.
+
+## Drag & Drop
+
+- Ziehen kopiert, **mit Shift verschiebt** es. Während des Ziehens zeigt eine kleine Marke am Zeiger, was
+  passiert: „Kopieren nach …“ oder „Verschieben nach …“.
+- Innerhalb derselben Quelle wird serverseitig verschoben oder kopiert, ohne Umweg über die Platte.
+- Alles, was Ziehen kann, geht auch per Tastatur (siehe „Tastatur“).
+
+### Drop auf den Quai (entschieden, D4)
+
+Eine Quelle im Quai ist kein Ordner, sondern ein ganzer Speicher. Ein Drop darauf braucht deshalb ein
+Zielverzeichnis, das man in dem Moment nicht sieht. Vorschlag:
+
+1. **Drop direkt auf die Quelle** → in den **zuletzt geöffneten Ordner dieser Quelle**, sonst in ihren
+   Startordner (Home, `/my-files`). Das Ziel steht während des Ziehens in der Marke am Zeiger
+   („Kopieren nach hetzner-box: /backups/2026“), damit es keine Überraschung gibt.
+2. **Verweilen auf der Quelle (ca. 0,7 s)** → ein kleines Aufklapp-Menü mit Startordner und den
+   letzten 3–5 Ordnern dieser Quelle; der Drop geht auf den gewählten Ordner.
+3. Ist die Quelle nicht verbunden, startet der Drop die Verbindung. Der Transfer wartet in der
+   Warteschlange, bis sie steht.
+
+## Tastatur (entschieden, D14)
+
+Ziel: Jede Funktion ist ohne Maus erreichbar, auch Transfers. Kürzel folgen den Gewohnheiten von
+Zwei-Fenster-Dateimanagern und von GNOME.
+
+| Zweck | Taste |
+|---|---|
+| Bereich wechseln: Quai, linkes Pane, rechtes Pane, Transfers | F6 / Shift+F6 im Kreis; Tab wechselt zwischen den Panes |
+| In der Liste bewegen, öffnen, eine Ebene hoch | Pfeiltasten, Pos1/Ende, Enter, Rücktaste |
+| Auswählen | Shift+Pfeil (Bereich), Strg+Leertaste (einzeln umschalten), Strg+A (alle) |
+| Pfadleiste bearbeiten | Strg+L |
+| **Kopieren ins andere Pane** | F5 |
+| **Verschieben ins andere Pane** | Shift+F5 |
+| **Kopieren nach … / Verschieben nach …** | Strg+Shift+C / Strg+Shift+X: Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf dem Quai (D4); Ordner per Pfeiltasten, Enter bestätigt |
+| Zwischenablage | Strg+C / Strg+X, dann Strg+V im Ziel-Pane oder auf einer Quelle im Quai (in deren zuletzt geöffneten Ordner, wie D4) |
+| Umbenennen, Ordner anlegen, Löschen | F2, F7, Entf (Papierkorb, wo es einen gibt; D8), Shift+Entf (endgültig, mit Bestätigung) |
+| Single/Dual-Pane | F3 |
+| Quelle öffnen | im Quai Enter (aktives Pane), Strg+Enter (anderes Pane) |
+| Transfers | im Bereich Transfers: Pfeiltasten, Entf bricht ab, R wiederholt |
+| Dialoge | Enter bestätigt die Vorgabe, Esc bricht ab; im Konfliktdialog unterstrichene Buchstaben (Ü, S, B) und „für alle“ mit Leertaste |
+
+Vor dem Start zeigt jede Tastatur-Aktion dieselbe Zielangabe wie die Marke beim Ziehen („Kopieren nach
+hetzner-box: /backups/2026“). Bei F5/Shift+F5 erscheint sie als kurze Bestätigung, die Enter auslöst.
+Fokus ist immer sichtbar: Fokusring in der Akzentfarbe, das aktive Pane mit Akzentstrich.

@@ -1,0 +1,114 @@
+# QuaiDeck
+
+Linux-Dateibrowser für lokale Pfade, SSH/SFTP-Server und Proton Drive. Tauri 2: Rust-Kern
+(`crates/quaideck-core`, `src-tauri/`) und React/TS/Tailwind (`src/`), Farbthemen aus dem be spex kit
+(`../kit`). Was ansteht, steht in `ROADMAP.md`: Nimm den nächsten offenen Schritt und lies nur die Dokumente,
+die er braucht.
+
+## Dokumente (statt suchen)
+
+| Datei | Wofür |
+|---|---|
+| `docs/briefing.md` | Umfang von v0.1 und was ausdrücklich nicht dazugehört |
+| `docs/architektur.md` | Aufteilung, Datenmodell, Provider-Trait, Quellen, Rückfragen, Transfer-Engine, Kern ↔ UI |
+| `docs/gestaltung.md` | Gestaltungsregeln, Farbbedeutung, Fensteraufbau, Drag & Drop |
+| `docs/einrichtung.md` | Erkennung, Ersteinrichtung, Assistenten, Konfigurationsdateien |
+| `docs/proton-cli.md` | Befunde zum `proton-drive`-CLI (JSON-Felder, Konfliktstrategien, Fallen) |
+| `docs/stack.md` | Technologiewahl und Begründung |
+| `docs/ENTSCHEIDUNGEN.md` | getroffene Entscheidungen D1 … |
+| `docs/modellwahl.md` | welcher Schritt ein starkes Modell braucht |
+| `docs/NOTIZEN.md` | Erkenntnisse beim Bauen, eine Zeile je Eintrag |
+
+## Karte (statt suchen)
+
+Pflege sie mit jedem Schritt.
+
+| Datei | Zuständig für |
+|---|---|
+| `crates/quaideck-core/src/model.rs` | `SourceId`, `Locator` (POSIX-Pfad: `join`, `name`, `parent`), `FileEntry`, `EntryKind`, `DeleteMode`, `Conflict`, `SourceStatus`, `Progress` |
+| `crates/quaideck-core/src/error.rs` | `Error { kind, message, hint }`, `ErrorKind`, `Hint` (Übersetzungsschlüssel mit Werten); `From<io::Error>` |
+| `crates/quaideck-core/src/provider/mod.rs` | Trait `StorageProvider`, `Capabilities`, `check_name`, `numbered_name` („Beide behalten“), `copy_with_progress`, Teildateien (`part_name`, `is_part_name`) |
+| `crates/quaideck-core/src/provider/local.rs` | `LocalProvider`: lokale Ordner, Papierkorb über `trash`, Kopie und Größe über den Blocking-Pool; `home()` |
+| `crates/quaideck-core/src/provider/sftp/mod.rs` | `SftpProvider`: Verbindung je Host (`conn`, `lost`, Makro `reading!` für einmaliges Wiederholen beim Lesen), alle Operationen, `TargetSpec` (Alias oder fest), `SftpOptions.shell_allowed` (D7), Status mit `NeedsUser` während einer Rückfrage (`StatusAsker`) |
+| `crates/quaideck-core/src/provider/sftp/target.rs` | `SshTarget`; Auflösen eines Hosts mit `ssh -G` (`resolve`, `from_ssh_g`), ProxyJump-Hops, `AgentChoice` |
+| `crates/quaideck-core/src/provider/sftp/connect.rs` | TCP oder über Hops, Host-Key-Prüfung im `ClientHandler`, Anmeldung (Agent, Schlüsseldateien mit Passphrase, Keyboard-Interactive, Passwort; Merken nach D5), Fehler mit Hinweis |
+| `crates/quaideck-core/src/provider/sftp/known_hosts.rs` | `check` (Known, Unknown, Changed, Revoked), `learn` (gehasht nach `HashKnownHosts`) |
+| `crates/quaideck-core/src/provider/sftp/server_ops.rs` | Shell-Befehle (`exec`, `quote`, `cp -r`, `rm -rf`, `du`, `sha256sum`) und `copy-data` über eine rohe SFTP-Sitzung |
+| `crates/quaideck-core/src/provider/proton/mod.rs` | `ProtonProvider`: alle Operationen über das CLI, Status aus jeder Antwort (`note`), Zwischenordner für Up-/Download (`Staging`), `ROOT` = `/my-files` |
+| `crates/quaideck-core/src/provider/proton/cli.rs` | `Cli`: Aufruf (`run`: JSON, stdin zu, Zeitlimit, Abbruch), `login` (Zeilen gestreamt), `find` (Konfiguration, PATH, `~/apps` …), Fehler aus stderr (`error_from`) |
+| `crates/quaideck-core/src/provider/proton/node.rs` | JSON der Knoten → `FileEntry` (Namen als Ergebnis, UID als Rückfall, Proton-Dokumente, geschätzte Größe), Pfade mit `\/` (`child`, `split`, `escape`) |
+| `crates/quaideck-core/src/bin/fake_proton_drive.rs` | nachgebautes CLI für die Tests (nur mit Feature `contract`); bricht ab, wenn bei einem Konflikt die Strategie fehlt |
+| `crates/quaideck-core/src/transfer.rs` | `Engine` (M5): `submit`, `cancel`, `retry`, `jobs`, `wait`; `JobRequest`, `JobInfo`, `Route`, `Event`; Planung, Ausdehnen von Ordnern, Brücke (`free_space`), Prüfung vor dem Löschen (`verify`) |
+| `crates/quaideck-core/src/open.rs` | `Providers`: Provider je Quelle (`ProviderSource`), Quelle `local:opened` für D16 |
+| `crates/quaideck-core/src/opened.rs` | `Opened`: geöffnete entfernte Dateien im Cache, beobachtet (D16) |
+| `crates/quaideck-core/src/ask.rs` | `Question`, `Answer`, Trait `Asker`, `AskHub` (Rückfragen an die Oberfläche und Antworten zurück) |
+| `crates/quaideck-core/src/secrets.rs` | `SecretCache`: Passwort und Passphrase im Speicher (D5) |
+| `crates/quaideck-core/src/paths.rs` | `Paths`: wo ssh-config, `~/.config`, Konfigurations- und Zustandsordner liegen (`from_env`, `under` für Tests) |
+| `crates/quaideck-core/src/sources.rs` | `Registry`: Quellenliste (`SourceInfo`, `Group`, `Origin`), Änderungen (`set_override`, `set_order`, `add_own`, `remove`), „neu“ (`mark_seen`), `target` (wie ein Server erreicht wird), `reachability`, `watch` |
+| `crates/quaideck-core/src/config.rs` | `SourcesFile` (sources.toml: `order`, `source` = `Override`, `own` = `OwnServer`), `Seen` (seen.json) |
+| `crates/quaideck-core/src/discovery/ssh_config.rs` | Hosts der ssh-config lesen (`read`: Include, Match, Wildcards); `HostBlock`, `preview`, `append` (vor `Host *`, Sicherung, Kontrolle mit `ssh -F -G`) |
+| `crates/quaideck-core/src/discovery/ssh_input.rs` | `parse`: das eine Eingabefeld des Assistenten (`user@host:port`, URLs, `ssh`/`sftp`-Befehlszeilen, Aliase) |
+| `crates/quaideck-core/src/discovery/local.rs` | `discover`: Home, XDG-Ordner, GTK-Lesezeichen, Laufwerke |
+| `crates/quaideck-core/src/discovery/reach.rs` | Erreichbarkeitstest (TCP, 4 parallel, 3 s) |
+| `crates/quaideck-core/src/provider/sftp/diagnose.rs` | Diagnosekette (`diagnose`, `Step`, `StepReport`, `DiagnoseOptions`: Schreibtest, Shell-Test) |
+| `crates/quaideck-core/src/provider/sftp/keys.rs` | `check`: Agent, Schlüsseldateien (gesperrt, zu offen, im Agent), was anmelden wird, Host bekannt |
+| `crates/quaideck-core/src/contract.rs` | Vertrags-Testsuite für jeden Provider (Feature `contract`) |
+| `crates/quaideck-core/tests/` | `local.rs` (Vertrag lokal), `sftp.rs` (gegen Docker, über `tools/sftp-test.sh`), `proton.rs` (gegen das nachgebaute CLI) |
+| `crates/quaideck-core/examples/` | nur lesend gegen das echte System: `list_host.rs` (einen Host auflisten), `discover.rs` (Quellen, Erreichbarkeit, Schlüssel), `proton_read.rs` (Proton: Anmeldung, Wurzel, Größen); **schreibend** nur von Hand durch den Nutzer: `proton_roundtrip.rs -- --yes` |
+| `src-tauri/src/lib.rs` | Tauri-Commands: Einstellungen (`settings`, `set_setting`, `ui_state`, `set_ui_state`), Rückfragen (`answer`; Event `ask`), Quellen (`sources`, `mark_seen`, `set_source_override`, `set_source_order`, `add_server`, `remove_source`; Event `sources_changed`), `check_reachability` (Event `source_reach`), `check_keys`, `parse_connection_input`, `diagnose` (Channel), `ssh_config_preview`, `ssh_config_append`, Proton (`proton_status`, `proton_login` mit Channel, `proton_login_cancel`) |
+| `src-tauri/src/deck.rs` | Befehle des Decks: `list_dir` (Channel), `stat_entry`, `make_folder`, `rename_entry`, `delete_entries`, `open_entry` (D16), `upload_opened`, `keep_opened`, `transfer`, `cancel_job`, `retry_job`, `jobs`, `clear_jobs`; Events `source_status`, `job_updated`, `dir_changed`, `opened_changed` |
+| `src-tauri/src/settings.rs` | `Store`: `~/.config/quaideck/config.toml` (Einstellungen), `~/.local/state/quaideck/ui.json` (Fensterzustand) |
+| `src/backend.ts` | einziger Weg zum Kern, mit Mock für die Vorschau; Typen der Kern-Antworten (`SourceInfo`, `StepReport`, `KeyReport` …) |
+| `src/i18n.ts`, `src/i18n.de.ts` | Sprache (D12): `t()`, `<T>`, `plural()`, Wahl „Wie das System“/Englisch/Deutsch |
+| `src/theme.ts`, `public/theme-early.js` | Farbthema und Stil aus dem Kit, `AXES_USED`, frühes Setzen vor dem ersten Bild |
+| `src/layout.ts`, `src/App.tsx` | Breiten der drei Zonen (`LIMITS`, gemerkt), Fensteraufbau, Stufen bei schmalem Fenster (D15) |
+| `src/state/` | Stores (`store.ts`): `sources.ts` (Quellen, Status, Erreichbarkeit, letzte Ordner D4), `deck.ts` (Panes, Laden, Sortieren, Auswahl, Aktionen, Zwischenablage), `transfers.ts`, `asks.ts`, `ui.ts` (Menü, Dialoge, Ziehen) |
+| `src/keys.ts` | Tastatur nach D14 (Bereiche, F-Tasten, Auswahl, Zwischenablage) |
+| `src/format.ts` | Größen, Daten, gekürzte Pfade |
+| `src/components/` | `Quai` (Quellen, Ablegen nach D4), `Deck` + `Pane` (Pfadleiste, virtualisierte Liste, Bearbeiten in der Zeile, Ziehen), `Transfers`, `Dialogs` (Konflikt, Host-Key, Passwort, Löschen, F5, Zielwahl, Etikett beim Ziehen), `ContextMenu`, `Dot`, `Divider`, `Settings` |
+| `design/icon/` + `tools/icons.sh` | App-Symbol (D23): `quaideck.svg`, `quaideck-small.svg` (16/24 px), `quaideck-symbolic.svg`; das Skript macht alle PNGs in `src-tauri/icons/` |
+| `run.sh` | App starten wie in CodeDeck: Entwicklung mit Hot-Reload, `--release`, `--link` |
+| `tools/` | `sftp-test.sh` + `sftp-test/` (drei OpenSSH-Server in Docker: mit Shell, nur SFTP, ohne SFTP), `i18n-check.mjs`, `shot.mjs` (Screenshots der Vorschau, aus CodeDeck) |
+
+## So läuft jeder Schritt
+
+1. **Lesen:** den Schritt in `ROADMAP.md` und die dazu genannten Abschnitte der Dokumente.
+2. **Prüfen, bevor gebaut wird:** Liefert die Technik (Crate, CLI, Tauri-API), was das Dokument
+   annimmt? Unklares in der Dokumentation des Werkzeugs klären, nicht schätzen. Passt es zu
+   `docs/gestaltung.md` und `docs/ENTSCHEIDUNGEN.md`?
+3. **Rückfrage:** Weicht das Ergebnis vom Dokument ab oder gibt es mehrere sinnvolle Wege, erst den
+   Nutzer fragen, mit Vorschlag. Dann bauen.
+4. **Abschließen:** Prüfungen (unten) grün; Schritt in `ROADMAP.md` abhaken; Erkenntnisse in einer Zeile
+   in `docs/NOTIZEN.md`; geänderte Abläufe in den Dokumenten nachziehen; neue Entscheidungen als D-Eintrag.
+
+## Regeln
+
+- **Kapselung:** Proton-Spezifisches nur in `provider/proton/`, SSH-Spezifisches nur in `provider/sftp/`
+  und `discovery/ssh_*.rs`. Kern und Oberfläche fragen `Capabilities`, nie die Art der Quelle.
+- **Nichts blockiert:** keine synchronen Netzwerk- oder Prozessaufrufe auf dem Haupt-Thread; jeder
+  Aufruf nach außen hat Timeout und Abbruch.
+- **Proton-CLI:** immer `--json`, immer `-f`/`-d`-Strategie bei Up- und Download, stdin geschlossen.
+  Sonst fragt das CLI nach und hängt.
+- **Geheimnisse:** Passwörter und Passphrasen nur im Speicher (`secrecy`/`zeroize`), nie in Dateien,
+  Logs, Events an die Oberfläche (außer dem Eingabefeld) oder Testausgaben.
+- **Echte Daten in Tests nie anfassen:** `HOME` auf ein Temp-Verzeichnis setzen (für `~/.ssh/config`,
+  `known_hosts`, `~/.config/quaideck`). Nie das echte Proton-Konto in automatischen Tests; dafür gibt es
+  das nachgebaute CLI. SFTP-Tests laufen gegen einen Docker-Container.
+- **Oberfläche:** nur Rollen `var(--sx-…)`, eigene Stufen `--qd-*`, keine Farbwerte. Alle Aufrufe des
+  Kerns nur über `src/backend.ts`; jede Funktion dort bekommt einen Mock, damit die Vorschau läuft.
+- Code-Kommentare auf Englisch und mit dem Warum.
+- **Sprache (D12):** UI-Texte stehen englisch im Code und gehen durch `t()` / `<T>` / `plural()` aus
+  `src/i18n.ts`; jede neue Zeichenkette bekommt ihre deutsche Übersetzung in `src/i18n.de.ts` (Schlüssel =
+  englischer Text). Fehlermeldungen und Abhilfe-Texte aus dem Kern kommen als Schlüssel mit Parametern, nicht
+  als fertiger Satz, damit auch sie übersetzt werden.
+- **Name (D13):** „QuaiDeck“ im Text, `quaideck` für Befehl, Paket, Dateien und Verzeichnisse
+  (`~/.config/quaideck`, `QUAIDECK_*`).
+- Builds landen in `/shared/cargo-target` (über `~/.cargo/config.toml`). Paketverwaltung ist `npm`
+  wie in CodeDeck (das `pnpm` dieses Rechners ist eine kaputte corepack-Installation).
+- Prüfen: `cargo test --workspace` · `cargo clippy --workspace --all-targets --features quaideck-core/contract` (ohne Warnung) ·
+  `cargo fmt --all` · `./tools/sftp-test.sh` (SFTP gegen Docker) · `npx tsc --noEmit -p .` ·
+  `node tools/i18n-check.mjs`. Vorschau: `setsid npx vite --port 5401 --strictPort >/dev/null 2>&1 &`, dann
+  `node tools/shot.mjs http://localhost:5401/ .scratch/shots/<name> …`, beenden mit
+  `pkill -f "^node .*vite --port 5401"`. In der Vorschau sind die Stores als `window.qd` lesbar (für `eval:`). App: `./run.sh` (`--release`, `--link` für `quaideck-dev`).
+- Echte Daten nur lesend ansehen: `cargo run -p quaideck-core --example discover` (Quellen, Erreichbarkeit,
+  Schlüssel), `--example list_host -- <alias>`.

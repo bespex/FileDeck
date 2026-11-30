@@ -1,0 +1,174 @@
+@import "tailwindcss";
+@import "@bespex/themes/sx.css";
+
+/*
+ * Colours come only from the be spex kit's roles (`--sx-…`, AGENTS.md): src/theme.ts puts the chosen
+ * theme and style on <html>, the kit's stylesheet turns them into roles. QuaiDeck's own steps are
+ * `--qd-…`. The fallbacks are the kit's Graphite, so the page looks right before any script ran.
+ */
+@theme {
+  --font-sans: system-ui, "Inter", "Noto Sans", "Ubuntu", sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
+
+  --radius-sx-s: var(--sx-radius-s, 4px);
+  --radius-sx-m: var(--sx-radius-m, 6px);
+  --radius-sx-l: var(--sx-radius-l, 10px);
+
+  /* Surfaces: the Deck is the stage (base), the side bars stand in front of it */
+  --color-base: var(--sx-bg, #1b1e22);
+  --color-panel: var(--sx-panel, #24272c);
+  --color-raised: var(--sx-raised, #2e3238);
+  --color-field: var(--sx-field, #1f2226);
+  --color-hover: var(--sx-hover, #2e3238);
+  --color-selection: var(--sx-selection, #3a3f46);
+  --color-line: var(--sx-divider, #3a3f46);
+  --color-line-strong: var(--sx-line-strong, #4d545c);
+
+  /* Inside `.sx-chrome` (Quai, transfer bar) the kit may bind these differently (style axis "chrome") */
+  --color-chrome-panel: var(--sx-chrome-panel, var(--sx-panel, #24272c));
+  --color-chrome-hover: var(--sx-chrome-hover, var(--sx-hover, #2e3238));
+  --color-chrome-ink: var(--sx-chrome-ink, var(--sx-ink, #ecedf0));
+
+  /* Floating panels sit one step closer */
+  --color-overlay: var(--sx-overlay, #32373e);
+  --color-overlay-hover: var(--sx-overlay-hover, #424850);
+  --color-overlay-line: var(--sx-overlay-line, #4d545c);
+
+  /* Text */
+  --color-ink: var(--sx-ink, #ecedf0);
+  --color-ink-2: var(--sx-ink-2, #b9bec4);
+  --color-ink-3: var(--sx-ink-3, #959ca4);
+
+  /* Meaning, the same everywhere (docs/gestaltung.md, rule 2) */
+  --color-accent: var(--sx-accent, #f26500);
+  --color-accent-ink: var(--sx-accent-ink, #ff8a3c);
+  --color-accent-soft: var(--sx-accent-soft, #3a2a1f);
+  --color-accent-fill: var(--sx-accent-fill, #bd4f00);
+  --color-on-accent: var(--sx-on-accent, #ffffff);
+  --color-ok: var(--sx-ok, #9cc39a);
+  --color-warn: var(--sx-warn, #e0a868);
+  --color-danger: var(--sx-danger, #e66a78);
+  --color-info: var(--sx-info, #8fb1cf);
+}
+
+/*
+ * Inside the Quai and the transfer bar (`.sx-chrome`) the kit binds the roles anew (style axis
+ * "chrome": flat, raised, inverted). Tailwind's colours are set once on :root and would keep the
+ * root's values there, so the same mapping is declared again in that scope. Status colours lean
+ * toward the zone's ink, so they stay readable on an inverted (light) bar too.
+ */
+.sx-chrome {
+  --color-base: var(--sx-bg);
+  --color-panel: var(--sx-panel);
+  --color-raised: var(--sx-raised);
+  --color-field: var(--sx-field);
+  --color-hover: var(--sx-hover);
+  --color-selection: var(--sx-selection);
+  --color-line: var(--sx-divider);
+  --color-line-strong: var(--sx-line-strong);
+  --color-ink: var(--sx-ink);
+  --color-ink-2: var(--sx-ink-2);
+  --color-ink-3: var(--sx-ink-3);
+  --color-accent: var(--sx-accent);
+  --color-accent-ink: var(--sx-accent-ink);
+  --color-accent-soft: var(--sx-accent-soft);
+  --color-accent-fill: var(--sx-accent-fill);
+  --color-on-accent: var(--sx-on-accent);
+  --color-ok: color-mix(in oklab, var(--sx-ok), var(--sx-ink) 30%);
+  --color-warn: color-mix(in oklab, var(--sx-warn), var(--sx-ink) 30%);
+  --color-danger: color-mix(in oklab, var(--sx-danger), var(--sx-ink) 25%);
+  --color-info: color-mix(in oklab, var(--sx-info), var(--sx-ink) 30%);
+}
+
+/*
+ * The side bars (Quai, transfers) after the style axis "structure": on the stage's tone with a line
+ * (lines), on their own surface (surfaces), raised with a shadow over the Deck (depth).
+ */
+.qd-side {
+  position: relative;
+  z-index: 1;
+  background: var(--sx-surface, var(--sx-panel));
+  box-shadow: var(--sx-shadow-1, none);
+}
+
+/* Floating things (menus, dialogs, labels) take the kit's strong shadow */
+.qd-float {
+  box-shadow: var(--sx-shadow-2, 0 14px 36px -6px rgb(0 0 0 / 0.45));
+}
+
+/*
+ * A file QuaiDeck fetches to work with it (open with, D16): its icon becomes a softly pulsing arrow
+ * and a thin light runs along the row's bottom edge. Quiet, but bound to the file it concerns.
+ */
+.qd-fetch-icon {
+  animation: qd-pulse 1.2s ease-in-out infinite;
+}
+.qd-fetch-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.qd-fetch-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, var(--color-info), transparent);
+  animation: qd-sweep 1.4s ease-in-out infinite;
+}
+@keyframes qd-pulse {
+  50% {
+    opacity: 0.35;
+    transform: translateY(1px);
+  }
+}
+@keyframes qd-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qd-fetch-icon,
+  .qd-fetch-bar::after {
+    animation: none;
+  }
+  .qd-fetch-bar::after {
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-base);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* The focus is always visible, in the accent (D14) */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+sx-appearance::part(label) {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}

@@ -1,0 +1,337 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { sourceRoot, type AskRequest } from "../backend";
+import { formatDate, formatSize, shortPath } from "../format";
+import { lang, plural, t, T } from "../i18n";
+import { asksStore, reply } from "../state/asks";
+import * as deck from "../state/deck";
+import { sourceById, sourcesStore } from "../state/sources";
+import { useStore } from "../state/store";
+import { uiStore } from "../state/ui";
+import { hintText } from "./Pane";
+
+/** The frame of every dialog: one coloured surface per screen, the decision (rule 2). */
+function Frame({ title, children, onClose, wide }: { title: string; children: React.ReactNode; onClose: () => void; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The default action first (D14: Enter takes it), else the first field
+    const first = ref.current?.querySelector<HTMLElement>("input") ?? ref.current?.querySelector<HTMLElement>("[data-autofocus]") ?? ref.current?.querySelector<HTMLElement>("button");
+    first?.focus();
+  }, []);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-40 flex items-start justify-center bg-black/25 pt-[12vh]" onMouseDown={onClose}>
+      <div
+        ref={ref}
+        className={`${wide ? "w-[520px]" : "w-[420px]"} max-w-[calc(100%-2rem)] rounded-sx-l border border-overlay-line bg-overlay p-4 qd-float`}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          const el = e.target as HTMLElement;
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          } else if (e.key === "Enter" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA" && !el.closest("[role=listbox]")) {
+            // D14: Enter takes the focused button, else the default one
+            e.preventDefault();
+            (el.tagName === "BUTTON" ? el : ref.current?.querySelector<HTMLElement>("[data-autofocus]"))?.click();
+          }
+          e.stopPropagation();
+        }}
+      >
+        <h2 className="mb-3 text-sm font-semibold text-ink">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const button = "rounded-sx-m border border-line px-3 py-1.5 text-sm text-ink hover:bg-overlay-hover";
+const primary = "rounded-sx-m bg-accent-fill px-3 py-1.5 text-sm text-on-accent hover:opacity-90";
+
+/** A letter underlined as the key for the choice (D14: Ü, S, B). */
+function Key({ text, letter }: { text: string; letter: string }) {
+  const i = text.toLowerCase().indexOf(letter.toLowerCase());
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <u>{text[i]}</u>
+      {text.slice(i + 1)}
+    </>
+  );
+}
+
+function ConflictDialog({ ask }: { ask: AskRequest & { question: { kind: "conflict" } } }) {
+  const q = ask.question;
+  const [forAll, setForAll] = useState(false);
+  const choose = (resolution: "overwrite" | "skip" | "keepBoth") => reply(ask.id, { kind: "resolve", resolution, forAll });
+  const labels = { overwrite: t("Overwrite"), skip: t("Skip"), keepBoth: t("Keep both") };
+  // D14: Ü, S, B in German; O, S, K in English (both German words start with Ü)
+  const keys = lang === "de" ? { overwrite: "ü", skip: "s", keepBoth: "b" } : { overwrite: "o", skip: "s", keepBoth: "k" };
+  return (
+    <Frame title={t("“{name}” already exists", { name: q.name })} onClose={() => reply(ask.id, { kind: "cancel" })} wide>
+      <div
+        onKeyDown={(e) => {
+          const k = e.key.toLowerCase();
+          if (k === keys.overwrite.toLowerCase()) choose("overwrite");
+          else if (k === keys.skip.toLowerCase()) choose("skip");
+          else if (k === keys.keepBoth.toLowerCase()) choose("keepBoth");
+          else if (e.key === " " && (e.target as HTMLElement).tagName !== "INPUT") setForAll((v) => !v);
+          else return;
+          e.preventDefault();
+        }}
+      >
+        <p className="text-sm text-ink-2">
+          <T text="In {target}" target={<span className="text-ink">{`${sourceById(q.targetSource)?.name ?? q.targetSource}: ${shortPath(q.targetDir, 44)}`}</span>} />
+        </p>
+        <table className="mt-3 w-full text-sm">
+          <tbody>
+            <tr>
+              <td className="py-1 pr-3 text-ink-3">{t("New")}</td>
+              <td className="text-ink tabular-nums">{q.isDir ? t("Folder") : formatSize(q.newSize)}</td>
+              <td className="text-right text-ink-2 tabular-nums">{formatDate(q.newModified)}</td>
+            </tr>
+            <tr>
+              <td className="py-1 pr-3 text-ink-3">{t("There")}</td>
+              <td className="text-ink tabular-nums">{q.isDir ? t("Folder") : formatSize(q.oldSize)}</td>
+              <td className="text-right text-ink-2 tabular-nums">{formatDate(q.oldModified)}</td>
+            </tr>
+          </tbody>
+        </table>
+        {q.isDir && <p className="mt-2 text-xs text-ink-3">{t("Overwriting a folder merges into it: files of the same name are replaced.")}</p>}
+        {q.more > 0 && (
+          <label className="mt-3 flex items-center gap-2 text-sm text-ink-2">
+            <input type="checkbox" checked={forAll} onChange={(e) => setForAll(e.target.checked)} />
+            {t("Same for the next {n}", { n: q.more })}
+          </label>
+        )}
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className={button} onClick={() => choose("skip")}>
+            <Key text={labels.skip} letter={keys.skip} />
+          </button>
+          <button type="button" className={button} onClick={() => choose("overwrite")}>
+            <Key text={labels.overwrite} letter={keys.overwrite} />
+          </button>
+          <button type="button" data-autofocus className={primary} onClick={() => choose("keepBoth")}>
+            <Key text={labels.keepBoth} letter={keys.keepBoth} />
+          </button>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function SecretDialog({ ask }: { ask: AskRequest }) {
+  const q = ask.question;
+  const prompts =
+    q.kind === "keyboardInteractive" ? q.prompts : [{ text: q.kind === "passphrase" ? t("Passphrase") : t("Password"), echo: false }];
+  const [values, setValues] = useState<string[]>(prompts.map(() => ""));
+  const send = () =>
+    reply(ask.id, q.kind === "keyboardInteractive" ? { kind: "responses", values } : { kind: "secret", value: values[0] ?? "" });
+  const title =
+    q.kind === "passphrase"
+      ? t("Passphrase for {key}", { key: shortPath(q.keyPath, 40) })
+      : q.kind === "password" || q.kind === "keyboardInteractive"
+        ? t("Sign in to {who}", { who: `${q.user}@${q.host}` })
+        : "";
+  const retry = "retry" in q && q.retry;
+  return (
+    <Frame title={title} onClose={() => reply(ask.id, { kind: "cancel" })}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        {q.kind === "keyboardInteractive" && q.instructions && <p className="mb-2 text-sm text-ink-2">{q.instructions}</p>}
+        {retry && <p className="mb-2 text-sm text-warn">{t("That was not right. Please try again.")}</p>}
+        {prompts.map((p, i) => (
+          <label key={i} className="mb-2 block text-sm text-ink-2">
+            {p.text}
+            <input
+              type={p.echo ? "text" : "password"}
+              autoComplete="off"
+              value={values[i]}
+              onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
+              className="mt-1 w-full rounded-sx-m border border-line bg-field px-2 py-1.5 text-ink outline-none focus:border-accent"
+            />
+          </label>
+        ))}
+        <p className="mb-3 text-xs text-ink-3">
+          {q.kind === "keyboardInteractive" ? t("Codes are not kept.") : t("QuaiDeck keeps it in memory until it ends, never on disk.")}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className={button} onClick={() => reply(ask.id, { kind: "cancel" })}>
+            {t("Cancel")}
+          </button>
+          <button type="submit" className={primary}>
+            {t("Sign in")}
+          </button>
+        </div>
+      </form>
+    </Frame>
+  );
+}
+
+function HostKeyDialog({ ask }: { ask: AskRequest & { question: { kind: "hostKey" } } }) {
+  const q = ask.question;
+  return (
+    <Frame title={t("Trust {host}?", { host: q.port === 22 ? q.host : `${q.host}:${q.port}` })} onClose={() => reply(ask.id, { kind: "no" })} wide>
+      <p className="text-sm text-ink-2">{t("QuaiDeck connects to this server for the first time. Compare the key with the one the server's admin gives you.")}</p>
+      <p className="mt-3 text-xs text-ink-3">{q.algorithm}</p>
+      <p className="font-mono text-sm break-all text-ink select-all">{q.fingerprint}</p>
+      <p className="mt-3 text-xs text-ink-3">{t("Trusting writes the key into known_hosts, as ssh does.")}</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" className={button} onClick={() => reply(ask.id, { kind: "no" })}>
+          {t("Cancel")}
+        </button>
+        <button type="button" data-autofocus className={primary} onClick={() => reply(ask.id, { kind: "yes" })}>
+          {t("Trust and connect")}
+        </button>
+      </div>
+    </Frame>
+  );
+}
+
+/** The first open question of the core. */
+export function AskDialog() {
+  const asks = useStore(asksStore);
+  const ask = asks[0];
+  if (!ask) return null;
+  switch (ask.question.kind) {
+    case "conflict":
+      return <ConflictDialog key={ask.id} ask={ask as AskRequest & { question: { kind: "conflict" } }} />;
+    case "hostKey":
+      return <HostKeyDialog key={ask.id} ask={ask as AskRequest & { question: { kind: "hostKey" } }} />;
+    default:
+      return <SecretDialog key={ask.id} ask={ask} />;
+  }
+}
+
+/** Delete: into the trash, or for good where there is none (D8) or Shift+Del asked for it. */
+export function DeleteDialog() {
+  const { confirmDelete: c } = useStore(uiStore);
+  const [error, setError] = useState<string | null>(null);
+  if (!c) return null;
+  const close = () => {
+    setError(null);
+    uiStore.set((u) => ({ ...u, confirmDelete: null }));
+  };
+  const what = c.items.length === 1 ? `„${c.items[0].name}“` : plural(c.items.length, "item");
+  return (
+    <Frame title={c.permanent ? t("Delete {what} for good?", { what }) : t("Move {what} to the trash?", { what })} onClose={close}>
+      {c.permanent && <p className="text-sm text-warn">{t("This cannot be undone.")}</p>}
+      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" className={button} onClick={close}>
+          {t("Cancel")}
+        </button>
+        <button
+          type="button"
+          data-autofocus
+          className={c.permanent ? "rounded-sx-m bg-danger px-3 py-1.5 text-sm text-on-accent" : primary}
+          onClick={async () => {
+            const err = await deck.remove(c.side, c.items, c.permanent);
+            if (err) setError(hintText(err));
+            else close();
+          }}
+        >
+          {c.permanent ? t("Delete for good") : t("Move to trash")}
+        </button>
+      </div>
+    </Frame>
+  );
+}
+
+/** F5 / Shift+F5: the target in one line, Enter starts (D14). */
+export function TransferConfirm() {
+  const { confirmTransfer: c } = useStore(uiStore);
+  if (!c) return null;
+  const close = () => uiStore.set((u) => ({ ...u, confirmTransfer: null }));
+  const n = deck.targets(c.side).length;
+  return (
+    <Frame title={t(c.move ? "Move to {target}" : "Copy to {target}", { target: c.label })} onClose={close}>
+      <p className="text-sm text-ink-2">{plural(n, "item")}</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" className={button} onClick={close}>
+          {t("Cancel")}
+        </button>
+        <button
+          type="button"
+          data-autofocus
+          className={primary}
+          onClick={() => {
+            deck.toOtherPane(c.side, c.move);
+            close();
+          }}
+        >
+          {c.move ? t("Move") : t("Copy")}
+        </button>
+      </div>
+    </Frame>
+  );
+}
+
+/** "Copy to … / Move to …": every source with its start and recent folders (D14, like D4). */
+export function TargetPicker() {
+  const { picker: c } = useStore(uiStore);
+  const sources = useStore(sourcesStore);
+  const [index, setIndex] = useState(0);
+  const options = useMemo(() => {
+    const out: { source: string; name: string; dir: string | null }[] = [];
+    for (const s of sources.list.filter((s) => !s.hidden && s.origin.type !== "gone")) {
+      const recent = sources.recent[s.id] ?? [];
+      if (recent.length === 0) out.push({ source: s.id, name: s.name, dir: null });
+      for (const dir of recent) out.push({ source: s.id, name: s.name, dir });
+    }
+    return out;
+  }, [sources]);
+  if (!c) return null;
+  const close = () => uiStore.set((u) => ({ ...u, picker: null }));
+  const go = async (o: (typeof options)[number]) => {
+    const p = deck.pane(c.side);
+    if (!p.source) return close();
+    const dir: string = o.dir ?? (await sourceRoot(o.source));
+    deck.transferTo({ source: p.source, locators: deck.targets(c.side).map((e) => e.locator) }, { source: o.source, locator: dir }, c.move);
+    close();
+  };
+  return (
+    <Frame title={c.move ? t("Move to …") : t("Copy to …")} onClose={close} wide>
+      <ul
+        role="listbox"
+        tabIndex={0}
+        data-autofocus
+        className="max-h-[50vh] overflow-y-auto outline-none"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") setIndex((i) => Math.min(options.length - 1, i + 1));
+          else if (e.key === "ArrowUp") setIndex((i) => Math.max(0, i - 1));
+          else if (e.key === "Enter" && options[index]) void go(options[index]);
+          else return;
+          e.preventDefault();
+        }}
+      >
+        {options.map((o, i) => (
+          <li
+            key={`${o.source}|${o.dir}`}
+            role="option"
+            aria-selected={i === index}
+            onClick={() => void go(o)}
+            className={`flex cursor-default gap-2 rounded-sx-s px-2 py-1.5 text-sm ${i === index ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-overlay-hover"}`}
+          >
+            <span className="shrink-0 font-medium">{o.name}</span>
+            <span className="truncate text-ink-3">{o.dir ? shortPath(o.dir, 46) : t("start folder")}</span>
+          </li>
+        ))}
+      </ul>
+    </Frame>
+  );
+}
+
+/** The label beside the pointer while dragging: copy or move, and where. */
+export function DragLabel() {
+  const { dragLabel: d } = useStore(uiStore);
+  if (!d) return null;
+  return (
+    <div style={{ left: d.x + 14, top: d.y + 14 }} className="pointer-events-none fixed z-50 rounded-sx-m bg-overlay px-2 py-1 text-xs whitespace-nowrap text-ink qd-float">
+      {d.text}
+    </div>
+  );
+}

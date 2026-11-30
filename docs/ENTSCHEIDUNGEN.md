@@ -1,0 +1,29 @@
+# Entscheidungen
+
+Getroffene Entscheidungen (D1 …). Offene Fragen stehen in `TODO.md`.
+
+| ID | Frage | Entscheidung |
+|---|---|---|
+| D1 | Technologie | 2026-11-30 (Nutzer): Tauri 2, Rust-Kern mit `tokio`, React 19 + TypeScript + Tailwind 4, be spex kit (`@bespex/themes`). Kein Python. Begründung: `docs/stack.md` |
+| D2 | Anbindung Proton Drive | 2026-11-30 (Nutzer): das `proton-drive`-CLI (hier `~/apps/proton-drive`), Pfad konfigurierbar, immer mit `--json` und fester Konfliktstrategie. rclone nur als Idee für weitere Speicher (`IDEAS.md`). Befunde: `docs/proton-cli.md` |
+| D3 | Drag & Drop: kopieren oder verschieben? | 2026-11-30 (Nutzer): kopieren; mit Shift verschieben |
+| D4 | Drop auf eine Quelle im Quai | 2026-11-30 (Nutzer): in den zuletzt geöffneten Ordner der Quelle, sonst in ihren Startordner; das Ziel steht am Zeiger. Verweilen öffnet ein Menü mit den letzten Ordnern. Eine nicht verbundene Quelle wird verbunden, der Transfer wartet so lange |
+| D5 | Passwörter | 2026-11-30 (Nutzer): QuaiDeck fragt nach Server-Passwort, Passphrase eines Schlüssels und Keyboard-Interactive (z. B. 2FA-Code). Passwort und Passphrase hält es bis zum Beenden im Arbeitsspeicher, damit Wiederverbindungen ohne Rückfrage laufen. Nie auf der Platte, nie im Protokoll (Briefing D: keine eigene Passwortverwaltung). 2FA-Codes gelten einmal und werden nicht gemerkt |
+| D6 | Wo stehen Host-Daten? | 2026-11-30 (Nutzer): `~/.ssh/config` ist die einzige Wahrheit für erkannte Hosts und wird bei jedem Start neu gelesen. `sources.toml` merkt sich nur Abweichungen. Der Assistent speichert neue Server standardmäßig in QuaiDeck; auf Wunsch hängt er einen Host-Block an `~/.ssh/config` an, mit Vorschau und Sicherungskopie. Bestehende Einträge ändert QuaiDeck nie |
+| D7 | Shell-Befehle auf Servern? | 2026-11-30 (Nutzer): Standard ist nur SFTP (läuft auch auf Storage Boxen). Je Host lässt sich „Shell-Befehle erlauben“ einschalten; dann nutzt QuaiDeck `cp -r` für Kopien auf demselben Server, `du` für Ordnergrößen und `sha256sum` zur Prüfung beim Verschieben. Ohne Erlaubnis: SFTP-Erweiterung `copy-data` (OpenSSH ab 9), wo vorhanden, sonst die Brücke |
+| D8 | Löschen | 2026-11-30 (Nutzer): in den Papierkorb, wo es einen gibt: lokal der System-Papierkorb, Proton der Proton-Papierkorb (`fs trash`). SFTP hat keinen, dort ist Löschen endgültig, mit deutlicherer Rückfrage („endgültig löschen“). Shift+Entf löscht überall endgültig |
+| D9 | Zwischenablage der Remote-zu-Remote-Brücke | 2026-11-30 (Nutzer): `~/.cache/quaideck/bridge/<job>/` auf der Platte, nicht `$XDG_RUNTIME_DIR` (tmpfs, hier 2,8 GB). Datei für Datei: herunterladen, hochladen, lokal löschen; Platz nötig nur für die gerade laufenden Dateien, geprüft vor dem Start. Reste räumt der nächste Start auf |
+| D10 | Verbinden beim Start? | 2026-11-30 (Nutzer): nein. Beim Start nur ein kurzer Erreichbarkeitstest (TCP auf den Port, 3 s); angemeldet wird erst beim Öffnen einer Quelle |
+| D11 | Roadmap | 2026-11-30 (Nutzer): M1–M8 freigegeben; Umsetzung beginnt erst nach Abschluss der Dokumentation |
+| D12 | Sprache der Oberfläche | 2026-11-30 (Nutzer): Deutsch und Englisch, umschaltbar, wie in CodeDeck: englische Texte im Code sind die Schlüssel (`t()`, `<T>`, `plural()` aus `src/i18n.ts`), die deutsche Übersetzung steht in `src/i18n.de.ts`. Die Sprache folgt dem System, der Umschalter sitzt in den Einstellungen, die Wahl gilt je Rechner. Fachwörter bleiben (SFTP, Host-Key, Upload) |
+| D13 | Name und Auftritt | 2026-11-30 (Nutzer): „QuaiDeck“ im Text, `quaideck` für Befehl, Paket, Schriftzug, Dateien und Verzeichnisse, Adresse `bespex.run/quaideck` (Regeln: `bespex.github.io/brand/README.md`). Aussprache wie deutsch „Kai-Deck“ (IPA [ˈkaɪ̯dɛk]). App-Farbe **Sand** wie die Ordner von Mint-X-Sand: Akzent `#b38e37`, hell `#e0cea4` |
+| D14 | Tastaturbedienung | 2026-11-30 (Nutzer: „Passt“): wie in `docs/gestaltung.md` „Tastatur“; jeder Transfer geht auch ohne Maus (F5/Shift+F5, Kopieren/Verschieben nach …, Zwischenablage) |
+| D15 | Schmale Fenster | 2026-11-30 (Nutzer: „Passt“): wie in `docs/gestaltung.md` „Fenstergrößen“ (Mindestgröße 640 × 420, Mindestbreiten, Reihenfolge des Einklappens, zwei Panes als Reiter) |
+| D16 | Öffnen einer entfernten Datei mit der Standard-Anwendung | 2026-11-30 (Nutzer): QuaiDeck lädt die Datei in den Cache (`~/.cache/quaideck/open/`) und öffnet die Kopie. Wird sie dort gespeichert, zeigt die Transfer-Leiste „geändert – hochladen?“. Hochgeladen wird erst nach Klick, ein Konflikt am Ziel läuft über den normalen Dialog. Keine automatische Synchronisation (Briefing D) |
+| D17 | Git-Hosts im Quai | 2026-11-30 (Nutzer): Hosts der ssh-config, deren HostName ein bekannter Git-Dienst ist (GitHub, GitLab, Bitbucket, Codeberg), blendet QuaiDeck von selbst aus; über „Ausgeblendete zeigen“ bleiben sie erreichbar und lassen sich einblenden |
+| D18 | Verschieben | 2026-11-30 (Nutzer): Nach geprüfter Kopie wird die Quelle endgültig gelöscht, nicht in den Papierkorb gelegt |
+| D19 | Konfliktdialog | 2026-11-30 (Nutzer): Enter wählt „Beide behalten“, Esc bricht den ganzen Job ab; Tasten Ü/S/B, englisch O/S/K |
+| D20 | Transfer-Leiste | 2026-11-30 (Nutzer): Ein neuer Transfer klappt sie auf, wenn Platz ist; sonst zählt das Badge |
+| D21 | „neu“ im Quai | 2026-11-30 (Nutzer): Eine Quelle verliert „neu“ beim ersten Öffnen, nicht erst im Willkommensfenster |
+| D22 | Löschen auf Servern mit erlaubter Shell | 2026-11-30 (Nutzer): Endgültiges Löschen nutzt `rm -rf` (ein Befehl statt einer SFTP-Anfrage je Datei), wenn für den Host Shell-Befehle erlaubt sind (ergänzt D7) |
+| D23 | App-Symbol | 2026-11-30 (Nutzer): Papierschiff, Variante A1: Form „Fläche“ wie CodeDeck, Segel halb Sand, halb Orange, unter dem Segel eine etwas dunklere Faltung. Quelle `design/icon/`, PNGs mit `tools/icons.sh` |
