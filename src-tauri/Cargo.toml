@@ -2,6 +2,7 @@
 name = "quaideck"
 description = "QuaiDeck – local folders, SSH servers and Proton Drive in one calm file browser · be spex"
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false

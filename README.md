@@ -19,4 +19,4 @@ Entwickeln: `./run.sh` (installiert bei Bedarf und startet mit Hot-Reload; `--re
 | Einrichtung und Anbinden von Quellen | `docs/einrichtung.md` |
 | Entscheidungen | `docs/ENTSCHEIDUNGEN.md` |
 
-Technik: Tauri 2, Rust, React, be spex kit. Teil der be-spex-Familie (CodeDeck, Tasqlet, Maillet …).
+Technik: Tauri 2, Rust, React, be spex kit. Lizenz: MIT (`LICENSE`). Teil der be-spex-Familie (CodeDeck, Tasqlet, Maillet …).

@@ -2,6 +2,7 @@
 name = "quaideck-core"
 description = "QuaiDeck core: storage providers, sources, transfers - without Tauri"
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
