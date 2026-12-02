@@ -1,8 +1,8 @@
 {
-  "name": "quaideck",
+  "name": "filedeck",
   "private": true,
   "version": "0.1.0",
-  "description": "QuaiDeck: local folders, SSH servers and Proton Drive in one calm file browser for Linux",
+  "description": "FileDeck: local folders, SSH servers and Proton Drive in one calm file browser for Linux",
   "type": "module",
   "scripts": {
     "dev": "vite",

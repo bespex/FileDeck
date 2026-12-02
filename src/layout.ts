@@ -5,13 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 import { setUiState, uiState } from "./backend";
 
 export interface Layout {
-  quai: number;
+  sources: number;
   transfers: number;
   transfersOpen: boolean;
 }
 
 export const LIMITS = {
-  quai: { min: 180, standard: 240, max: 420 },
+  sources: { min: 180, standard: 240, max: 420 },
   transfers: { min: 260, standard: 320, max: 520 },
   /** The folded transfer bar: symbol and badge */
   transfersSlim: 40,
@@ -20,7 +20,7 @@ export const LIMITS = {
   deckBar: 36,
 } as const;
 
-const DEFAULT: Layout = { quai: LIMITS.quai.standard, transfers: LIMITS.transfers.standard, transfersOpen: true };
+const DEFAULT: Layout = { sources: LIMITS.sources.standard, transfers: LIMITS.transfers.standard, transfersOpen: true };
 
 export const clamp = (v: number, { min, max }: { min: number; max: number }) => Math.round(Math.min(max, Math.max(min, v)));
 

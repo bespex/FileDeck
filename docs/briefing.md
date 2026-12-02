@@ -1,16 +1,15 @@
-# Projekt-Briefing: QuaiDeck (MVP v0.1)
+# Projekt-Briefing: FileDeck (MVP v0.1)
 
 ## 1. Vision & Leitidee
 
-QuaiDeck ist ein moderner, fokussierter Linux-Dateibrowser, der heterogene Speicherwelten unter einer
+FileDeck ist ein moderner, fokussierter Linux-Dateibrowser, der heterogene Speicherwelten unter einer
 ruhigen, verlässlichen Oberfläche vereint. Statt entfernte Speicher durch fragile System-Mounts
 (FUSE/SSHFS) wie lokale Festplatten aussehen zu lassen – was bei Latenzen, Verbindungsabbrüchen oder
-CLI-basierten Cloud-Diensten oft zu Hängern führt – setzt QuaiDeck auf bewusste Kontrolle, Transparenz
+CLI-basierten Cloud-Diensten oft zu Hängern führt – setzt FileDeck auf bewusste Kontrolle, Transparenz
 und asynchrone Verlässlichkeit.
 
-Wie an einem gut organisierten Hafen-Quai, an dem verschiedene Schiffe anlegen, docken hier lokale
-Verzeichnisse, entfernte Server (SSH/SFTP) und verschlüsselte Cloud-Speicher (Proton Drive via CLI) an
-einem Ort an. Auf dem Deck – der zentralen Arbeitsfläche – behält der Nutzer jederzeit den Überblick,
+Lokale Verzeichnisse, entfernte Server (SSH/SFTP) und verschlüsselte Cloud-Speicher (Proton Drive via CLI)
+liegen hier an einem Ort nebeneinander. Auf dem Deck – der zentralen Arbeitsfläche – behält der Nutzer jederzeit den Überblick,
 vergleicht Stände und steuert Transfers zwischen beliebigen Quellen, ohne zwischen Terminal-Fenstern und
 verschiedenen Clients wechseln zu müssen.
 
@@ -18,10 +17,10 @@ verschiedenen Clients wechseln zu müssen.
 
 - **Ehrliche Asynchronität:** Die Oberfläche friert niemals ein. Langsame Verzeichnisabfragen oder
   Uploads zeigen klare, unaufdringliche Status- und Ladeindikatoren pro Speicherort.
-- **Subtile Metaphorik:** Quai (Speicherquellen-Leiste) und Deck (Arbeitsfläche) strukturieren die
+- **Klare Orte:** Quellenleiste (Speicherquellen) und Deck (Arbeitsfläche) strukturieren die
   Oberfläche; wo technische Eindeutigkeit gefragt ist (Transfers, Fehlerlogs, Pfade, Berechtigungen),
   gilt klare Fachsprache.
-- **Reduktion auf das Wesentliche:** QuaiDeck ersetzt nicht den System-Dateimanager, sondern löst das
+- **Reduktion auf das Wesentliche:** FileDeck ersetzt nicht den System-Dateimanager, sondern löst das
   gezielte Verwalten, Verschieben und Abgleichen zwischen lokalem System, eigenen Servern und
   Cloud-Backends.
 
@@ -41,7 +40,7 @@ herunterladen, Datei hochladen.
 
 ### B. UI-Layout (3 Zonen)
 
-- **Links – Quai:** dauerhaft sichtbar, gruppiert nach Lokal, Server (SSH), Cloud. Statusindikator je
+- **Links – Quellenleiste:** dauerhaft sichtbar, gruppiert nach Lokal, Server (SSH), Cloud. Statusindikator je
   Quelle (Verbunden/Bereit, Nicht verbunden, Authentifizierungs-/CLI-Fehler). Klick öffnet links,
   Mittelklick rechts (D24).
 - **Mitte – Deck:** Single-/Dual-Pane umschaltbar (Button, F3). Editierbare Pfadleiste (Breadcrumbs),
@@ -53,7 +52,7 @@ herunterladen, Datei hochladen.
 
 ### C. Cross-Provider-Transfers & Konfliktlösung
 
-- **Drag & Drop** zwischen den Panes und von einem Pane auf eine Quelle im Quai.
+- **Drag & Drop** zwischen den Panes und von einem Pane auf eine Quelle in der Quellenleiste.
 - **Remote-zu-Remote** (z. B. SSH → Proton Drive) erscheint als ein Vorgang, läuft intern über ein
   temporäres lokales Arbeitsverzeichnis, das danach bereinigt wird.
 - **Konfliktdialog** bei Namenskonflikten: Überschreiben, Überspringen, Beide behalten (umbenennen).

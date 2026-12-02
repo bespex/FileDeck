@@ -1,6 +1,6 @@
-//! What QuaiDeck keeps on disk for the interface (docs/einrichtung.md, section 4):
-//! settings in ~/.config/quaideck/config.toml (appearance, language), the window's state in
-//! ~/.local/state/quaideck/ui.json (widths, what is folded). Both as plain key → value maps; the
+//! What FileDeck keeps on disk for the interface (docs/einrichtung.md, section 4):
+//! settings in ~/.config/filedeck/config.toml (appearance, language), the window's state in
+//! ~/.local/state/filedeck/ui.json (widths, what is folded). Both as plain key → value maps; the
 //! interface owns the keys.
 
 use serde_json::{Map, Value};
@@ -15,11 +15,11 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
 }
 
 pub fn config_file() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config").join("quaideck/config.toml")
+    xdg("XDG_CONFIG_HOME", ".config").join("filedeck/config.toml")
 }
 
 pub fn state_file() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("quaideck/ui.json")
+    xdg("XDG_STATE_HOME", ".local/state").join("filedeck/ui.json")
 }
 
 /// A key → value file, read once and written on every change (the file is small).

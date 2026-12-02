@@ -197,7 +197,7 @@ export function up(side: Side) {
   }
 }
 
-/** Files QuaiDeck is fetching to work with them ("source|locator"): their row shows it. */
+/** Files FileDeck is fetching to work with them ("source|locator"): their row shows it. */
 export const busyStore = store<Record<string, "opening">>({});
 export const busyKey = (source: string, locator: string) => `${source}|${locator}`;
 

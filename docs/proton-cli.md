@@ -2,7 +2,7 @@
 
 Stand: 2026-11-30 · untersucht: `~/apps/proton-drive` (ELF-Binary, ca. 97 MB)
 
-## Befehle, die QuaiDeck braucht
+## Befehle, die FileDeck braucht
 
 | Operation | Aufruf |
 |---|---|
@@ -22,33 +22,33 @@ Stand: 2026-11-30 · untersucht: `~/apps/proton-drive` (ELF-Binary, ca. 97 MB)
 - **JSON:** `-j` liefert eine Liste von Knoten mit `uid`, `parentUid`, `type` (`file`/`folder`),
   `mediaType`, `creationTime`, `modificationTime` (ISO 8601), `totalStorageSize` und `activeRevision`.
 - **Namen sind ein Ergebnis-Objekt** `{"ok": bool, "value": …}`: Lässt sich ein Name nicht
-  entschlüsseln, ist `ok` falsch. Dann adressiert QuaiDeck den Knoten über seine `uid` (die das CLI als
+  entschlüsseln, ist `ok` falsch. Dann adressiert FileDeck den Knoten über seine `uid` (die das CLI als
   Pfadteil annimmt) und zeigt ihn als „(Name nicht lesbar)“ an.
 - **Pfade:** POSIX-Pfade; ein `/` in Namen wird mit `\` maskiert.
 - **Größe:** `activeRevision.claimedSize` ist die echte Dateigröße, `claimedModificationTime` das
   Änderungsdatum der Datei; beides liefern `fs info` und für normale Dateien auch `fs list`.
   `totalStorageSize` und `storageSize` sind die verschlüsselte Speichergröße (etwas größer). Fehlt
-  `claimedSize` (Proton-Dokumente), zeigt QuaiDeck die Speichergröße mit `size_estimated`.
+  `claimedSize` (Proton-Dokumente), zeigt FileDeck die Speichergröße mit `size_estimated`.
 - **UIDs in Pfaden:** `/my-files/<uid>` erreicht einen Knoten auch ohne lesbaren Namen (geprüft).
 - **Fehler:** Exit-Code 1, eine Zeile auf stderr, z. B. `Node not found: <name>` (geprüft). Der
   Wortlaut für „nicht angemeldet“ ist noch nicht gesehen; erkannt wird er an Wörtern wie „logged in“,
   „login“, „sign in“, „unauthorized“ (`cli.rs`, `about_login`).
 - **Proton Docs/Sheets** (`mediaType application/vnd.proton.doc` …) werden beim Download übersprungen.
-  QuaiDeck kennzeichnet sie und bietet sie nicht zum Transfer an.
+  FileDeck kennzeichnet sie und bietet sie nicht zum Transfer an.
 - **Interaktive Rückfragen:** Ohne Strategie fragt das CLI bei Konflikten nach und würde hängen.
-  QuaiDeck übergibt daher **immer** `-f` und `-d` und schließt stdin. Der eigene Konfliktdialog
+  FileDeck übergibt daher **immer** `-f` und `-d` und schließt stdin. Der eigene Konfliktdialog
   entscheidet vorher, und die Antwort wird so übersetzt: Überschreiben → `replace` (Upload) bzw.
   `remove` (Download), Überspringen → `skip`, Beide behalten → `rename`. Für Ordner: `merge`.
 - **Anmeldestatus:** Es gibt keinen eigenen Befehl dafür. Geprüft wird mit `fs list -j /my-files`
   (Timeout 15 s); ein Fehler mit Anmeldebezug bedeutet „nicht angemeldet“. Den genauen Text halten
   Fixture-Tests fest, sobald eine abgemeldete Ausgabe vorliegt.
-- **Login ohne Terminal:** `auth login` lässt sich als Unterprozess starten. QuaiDeck zeigt dessen
+- **Login ohne Terminal:** `auth login` lässt sich als Unterprozess starten. FileDeck zeigt dessen
   Ausgabe (Link, Hinweise) im Panel an und wartet auf das Ende.
 - **Fortschritt:** Das CLI hat keine Fortschrittsausgabe. Beim Download wächst die Datei in einem
-  Zwischenordner neben dem Ziel; QuaiDeck misst sie alle 300 ms. Beim Upload gibt es nur Beginn und Ende
+  Zwischenordner neben dem Ziel; FileDeck misst sie alle 300 ms. Beim Upload gibt es nur Beginn und Ende
   (die Transferzeile zeigt dann einen unbestimmten Balken).
 - **Upload und Download benennen nach Datei:** Upload nimmt den lokalen Dateinamen, Download legt in
-  einen Ordner. QuaiDeck legt deshalb einen Hardlink mit dem gewünschten Namen neben die Quelldatei bzw.
+  einen Ordner. FileDeck legt deshalb einen Hardlink mit dem gewünschten Namen neben die Quelldatei bzw.
   lädt in einen versteckten Zwischenordner und benennt danach um.
 - **Geschwindigkeit:** `fs list -j /my-files` braucht etwa 0,5 s, `/` etwa 0,14 s; der erste Aufruf
   nach dem Start (Anmeldeprüfung) etwa 2 s.

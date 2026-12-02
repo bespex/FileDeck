@@ -1,5 +1,5 @@
 // Colour theme and style from the be spex kit (docs/gestaltung.md): the same choice as in every be spex
-// app, kept by QuaiDeck in its settings. localStorage holds what was last put on the page, so that the
+// app, kept by FileDeck in its settings. localStorage holds what was last put on the page, so that the
 // next start is right from the first picture (public/theme-early.js).
 
 import { useEffect, useState } from "react";
@@ -9,10 +9,10 @@ import { setSetting, settings } from "./backend";
 /** The default: follow the system's light or dark, calm style (docs/einrichtung.md, "Aussehen"). */
 export const DEFAULT_APPEARANCE: Appearance = normalize({ theme: "auto", style: "calm" });
 
-/** The style axes that change something in QuaiDeck; the picker offers only these. */
+/** The style axes that change something in FileDeck; the picker offers only these. */
 export const AXES_USED: Axis[] = ["shape", "structure", "density", "chrome", "effects"];
 
-const CACHE = "quaideck.theme";
+const CACHE = "filedeck.theme";
 
 let appearance = DEFAULT_APPEARANCE;
 const listeners = new Set<() => void>();

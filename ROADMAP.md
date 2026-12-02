@@ -1,4 +1,4 @@
-# ROADMAP: QuaiDeck MVP v0.1
+# ROADMAP: FileDeck MVP v0.1
 
 <!-- Status: [ ] offen, [~] in Arbeit, [x] erledigt. Etappen in Reihenfolge der Umsetzung. -->
 
@@ -28,13 +28,13 @@ Ergebnis: `ProtonProvider` über das CLI (JSON, stdin zu, Zeitlimit, Abbruch), P
 Status: erledigt
 Ergebnis: Jobs für Kopieren und Verschieben mit Konfliktfrage je Eintrag, Wegen Server/direkt/Brücke, Platzprüfung, Prüfung vor dem Löschen, Abbruch und Wiederholen; getestet lokal, gegen Docker-SFTP und das nachgebaute Proton-CLI (Notizen 2026-11-30).
 
-## M6: Oberfläche – Quai, Deck, Transfers
+## M6: Oberfläche – Quellenleiste, Deck, Transfers
 Status: erledigt
-Ergebnis: Quai mit Status, „neu“ und Ausgeblendetem (D17), Deck mit ein/zwei Panes und virtualisierter Liste, Aktionen, Drag & Drop (D3, D4), Tastatur (D14), schmale Fenster (D15), Transfer-Leiste mit D16, Dialoge für Konflikt, Host-Key und Passwort; in der Vorschau durchgespielt und in der echten App mit eigenem Server und Proton Drive gesehen. 50.000 Einträge: Median 15,5 ms pro Bild beim Scrollen.
+Ergebnis: Quellenleiste mit Status, „neu“ und Ausgeblendetem (D17), Deck mit ein/zwei Panes und virtualisierter Liste, Aktionen, Drag & Drop (D3, D4), Tastatur (D14), schmale Fenster (D15), Transfer-Leiste mit D16, Dialoge für Konflikt, Host-Key und Passwort; in der Vorschau durchgespielt und in der echten App mit eigenem Server und Proton Drive gesehen. 50.000 Einträge: Median 15,5 ms pro Bild beim Scrollen.
 
 ## M6b: Testen und Nachschärfen
 Status: in Arbeit
-Ziel: QuaiDeck fühlt sich im Alltag des Nutzers richtig an: was er beim Testen findet, ist behoben, verbessert oder ergänzt.
+Ziel: FileDeck fühlt sich im Alltag des Nutzers richtig an: was er beim Testen findet, ist behoben, verbessert oder ergänzt.
 Voraussetzung: M6
 
 - [x] Absturz bei jedem Kopieren/Verschieben beheben (Engine startet Jobs ohne Tokio-Laufzeit)
@@ -43,46 +43,46 @@ Voraussetzung: M6
 - [x] Kontextmenü der Quelle: „Links öffnen“/„Rechts öffnen“, Mittelklick öffnet rechts, Schalter mit Haken statt wechselndem Text, Trennstrich nach den Öffnen-Punkten
 - [x] Kontextmenü im Pane: „Neue Datei“ (Kern: Datei anlegen für alle Provider), Kopieren und Verschieben getrennt, Löschen eigene Gruppe
 - [x] Pfadleiste: lange Pfade besser kürzen, Pfad kopierbar
-- [x] Vertikale Werkzeugleiste zwischen/neben den Panes (Ton des Quai): ein/zwei Panes (F3), Panes tauschen (Strg+F3), versteckte Dateien für beide Seiten; Ziehen an der Leiste verschiebt die Teilung bzw. zieht das zweite Pane heraus; Panes je mit neuer Ordner, neue Datei, Neu laden (D-Eintrag)
-- [x] Panes erhaben oder eingesunken gegenüber Quai und Werkzeugleiste (Gestaltung, D-Eintrag): nach Stilachse „structure“, Vorgabe eingesunken (D26)
+- [x] Vertikale Werkzeugleiste zwischen/neben den Panes (Ton der Quellenleiste): ein/zwei Panes (F3), Panes tauschen (Strg+F3), versteckte Dateien für beide Seiten; Ziehen an der Leiste verschiebt die Teilung bzw. zieht das zweite Pane heraus; Panes je mit neuer Ordner, neue Datei, Neu laden (D-Eintrag)
+- [x] Panes erhaben oder eingesunken gegenüber Quellenleiste und Werkzeugleiste (Gestaltung, D-Eintrag): nach Stilachse „structure“, Vorgabe eingesunken (D26)
 - [x] Ansicht merken: Anzahl Panes, Quellen und Ordner beim nächsten Start
 - [x] Ansicht sperren je Pane (Schalter in der Pane-Leiste): Wechsel der Quelle fragt nach
 - [~] Im Dateimanager öffnen und Terminal hier (lokal; SSH mit tmux-Sitzung je Quelle, falls vorhanden; Terminal `$TERMINAL`, dann `x-terminal-emulator`, in den Einstellungen änderbar; über `Capabilities`, nicht für Proton) (in Arbeit: in der echten App ausprobieren)
 - [x] Ordnerstatistik in eigenem Fenster: Einträge direkt, Dateien rekursiv, Tiefe, Belegung, Symlinks nach außen (aufklappbar)
 
-Prüfung: Der Nutzer arbeitet mit QuaiDeck an seinen echten Quellen und hat keinen offenen Punkt mehr für v0.1.
+Prüfung: Der Nutzer arbeitet mit FileDeck an seinen echten Quellen und hat keinen offenen Punkt mehr für v0.1.
 
 ## M6c: Weitere Speicher über rclone
 Status: in Arbeit
-Ziel: Jedes in rclone eingerichtete Remote (Google Drive, S3 wie Hetzner Object Storage, OneDrive, WebDAV …) erscheint im Quai unter „Cloud“ und verhält sich wie Proton Drive: listen, anlegen, umbenennen, löschen, Transfers zwischen allen Quellen.
+Ziel: Jedes in rclone eingerichtete Remote (Google Drive, S3 wie Hetzner Object Storage, OneDrive, WebDAV …) erscheint in der Quellenleiste unter „Cloud“ und verhält sich wie Proton Drive: listen, anlegen, umbenennen, löschen, Transfers zwischen allen Quellen.
 Voraussetzung: M6b
 
-- [x] Entscheidungen festhalten (D-Einträge): rcd als Kindprozess von QuaiDeck auf Unix-Socket ohne Port; nur die vorhandene rclone-Konfiguration, keine eigenen Zugangsdaten; Google-Docs u. Ä. sichtbar, beim Kopieren übersprungen; Papierkorb nach Remote-Typ
+- [x] Entscheidungen festhalten (D-Einträge): rcd als Kindprozess von FileDeck auf Unix-Socket ohne Port; nur die vorhandene rclone-Konfiguration, keine eigenen Zugangsdaten; Google-Docs u. Ä. sichtbar, beim Kopieren übersprungen; Papierkorb nach Remote-Typ
 - [x] `provider/rclone/`: rcd starten, beobachten, neu starten; Aufrufe mit Zeitlimit und Abbruch (`job/stop`); Fehler → Schlüssel mit Hinweis (abgelaufene Anmeldung → `rclone config reconnect`)
 - [x] `RcloneProvider`: list, stat, mkdir, rename, delete, upload/download über `copyfile` mit Fortschritt aus `core/stats`, Kopieren/Verschieben auf dem Server; Capabilities aus `fsinfo`
 - [x] Tests gegen das echte rclone mit lokalem Remote statt eines Nachbaus (D29); Vertrags-Testsuite grün
-- [x] Erkennung: Remotes aus `config/listremotes` im Quai, mit Typ-Symbol und Status
+- [x] Erkennung: Remotes aus `config/listremotes` in der Quellenleiste, mit Typ-Symbol und Status
 - [~] Lesend gegen das echte `GDRIVE:` prüfen (Beispiel), schreibend nur von Hand durch den Nutzer (in Arbeit: Anmeldung abgelaufen, Nutzer erneuert mit `rclone config reconnect GDRIVE:`)
 
-Prüfung: Google Drive im Quai; eine Datei von lokal nach Google Drive, von dort nach Proton und zurück kopiert; Vertrag grün gegen rclone mit lokalem Remote.
+Prüfung: Google Drive in der Quellenleiste; eine Datei von lokal nach Google Drive, von dort nach Proton und zurück kopiert; Vertrag grün gegen rclone mit lokalem Remote.
 
 ## M7: Ersteinrichtung und Verbindungsassistent
 Status: offen
-Ziel: Beim ersten Start steht ein brauchbarer Quai ohne Handarbeit bereit, und eine neue Quelle lässt sich geführt anbinden.
+Ziel: Beim ersten Start steht eine brauchbare Quellenleiste ohne Handarbeit bereit, und eine neue Quelle lässt sich geführt anbinden.
 Voraussetzung: M3, M4, M6b
 
 - [ ] Willkommensfenster: Blöcke Lokal, Server, Cloud, Aussehen, mit „Erneut prüfen“ und Befehlen zum Kopieren
 - [ ] Assistent SSH als schwebendes Panel: ein Eingabefeld, Vorlage Hetzner Storage Box, sichtbare Diagnosekette
 - [ ] Schlüssel einrichten: `ssh-keygen` auf Knopfdruck, `ssh-copy-id`-Befehl, danach automatische Neudiagnose
-- [ ] Speichern in QuaiDeck oder in `~/.ssh/config`
+- [ ] Speichern in FileDeck oder in `~/.ssh/config`
 - [ ] Assistent Proton Drive: CLI-Pfad, Login mit Ausgabe im Panel, Startordner
 - [ ] Hilfreiche leere Zustände (ein Satz mit nächstem Schritt)
 
-Prüfung: Ein frisches Benutzerkonto kommt ohne Doku von „nichts“ zu einem Quai mit Home, einem SSH-Host und Proton Drive.
+Prüfung: Ein frisches Benutzerkonto kommt ohne Doku von „nichts“ zu einer Quellenleiste mit Home, einem SSH-Host und Proton Drive.
 
 ## M8: Stabilisierung und Alltagstest
 Status: offen
-Ziel: QuaiDeck übersteht reale Störungen ohne Hänger, mit verständlichen Meldungen, und lässt sich installieren.
+Ziel: FileDeck übersteht reale Störungen ohne Hänger, mit verständlichen Meldungen, und lässt sich installieren.
 Voraussetzung: M7
 
 - [ ] Verbindungsabbruch während eines SSH-Transfers (Fehlerzustand, Retry setzt korrekt neu auf)
@@ -90,7 +90,7 @@ Voraussetzung: M7
 - [ ] Große Verzeichnisse, viele kleine Dateien
 - [ ] Fehlertexte und Ladezustände überarbeiten, in beiden Sprachen
 - [x] App-Symbol (D23): Papierschiff, alle Größen, vereinfachte und symbolische Fassung
-- [ ] Eintrag in `bespex.github.io` (`apps.ts` mit `say`/`ipa`, App-Seite `bespex.run/quaideck`)
+- [ ] Eintrag in `bespex.github.io` (`apps.ts` mit `say`/`ipa`, App-Seite `bespex.run/filedeck`)
 - [ ] Paketierung (AppImage und/oder .deb)
 
 Prüfung: Testprotokoll der Szenarien ohne offenen Hänger; installierbares Paket.

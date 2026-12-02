@@ -34,7 +34,7 @@ async function listen<T>(event: string, handler: (payload: T) => void): Promise<
 
 /** The preview keeps what the core would keep in localStorage. */
 function mockStore(name: string) {
-  const key = `quaideck.mock.${name}`;
+  const key = `filedeck.mock.${name}`;
   const read = (): Values => {
     try {
       return JSON.parse(localStorage.getItem(key) ?? "{}");
@@ -60,7 +60,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---- Settings and window state ----
 
-/** Settings in ~/.config/quaideck/config.toml. */
+/** Settings in ~/.config/filedeck/config.toml. */
 export interface Settings {
   language?: "en" | "de";
   appearance?: Appearance;
@@ -75,7 +75,7 @@ export const settings = (): Promise<Settings> => (inTauri ? invoke<Settings>("se
 export const setSetting = (key: keyof Settings, value: unknown): Promise<void> =>
   inTauri ? invoke("set_setting", { key, value: value ?? null }) : mockSettings.set(key, value);
 
-/** The window's state in ~/.local/state/quaideck/ui.json: widths, what is folded, recent folders. */
+/** The window's state in ~/.local/state/filedeck/ui.json: widths, what is folded, recent folders. */
 export const uiState = (): Promise<Values> => (inTauri ? invoke<Values>("ui_state") : mockState.all());
 
 export const setUiState = (key: string, value: unknown): Promise<void> =>
@@ -389,14 +389,14 @@ if (!inTauri) {
   tree("local:home", HOME, {
     Dokumente: { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } },
     Bilder: { "Hafen.jpg": 3_412_998, "Kai am Abend.jpg": 2_104_552, Urlaub: { "Strand.jpg": 4_002_001 } },
-    Downloads: { "quaideck-0.1.0.AppImage": 92_310_221, "rechnung.pdf": 51_877 },
+    Downloads: { "filedeck-0.1.0.AppImage": 92_310_221, "rechnung.pdf": 51_877 },
     "Viele Dateien": {},
     ".bashrc": 3_771,
     "projekt.zip": 18_220_441,
   });
   tree(`local:${HOME}/Dokumente`, `${HOME}/Dokumente`, { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } });
   tree("ssh:hetzner-box", "/home", { backups: { "2026": { "fotos-november.tar": 1_240_000_000 }, "2025": {} }, "readme.txt": 812 });
-  tree("ssh:build-01", "/root", { releases: { "v0.1.0": { "quaideck.deb": 12_331_022 } }, "build.log": 88_102 });
+  tree("ssh:build-01", "/root", { releases: { "v0.1.0": { "filedeck.deb": 12_331_022 } }, "build.log": 88_102 });
   tree("rclone:GDRIVE", "/", { "Meine Ablage": { "Lebenslauf.pdf": 140_220 }, Fotos: { "Leuchtturm.jpg": 2_880_101 }, "Projektplan.gdoc": 0 });
   tree("proton:default", "/my-files", { Fotos: { "Hafen.jpg": 3_412_998 }, "Steuer 2025": { "Belege.zip": 8_000_123 }, "Notizen.protondoc": 1_200, "Rechnung.pdf": 51_877 });
 }
@@ -440,7 +440,7 @@ export const sources = (): Promise<SourceInfo[]> => (inTauri ? invoke<SourceInfo
 /** The list again whenever discovery or the user's changes alter it. */
 export const onSourcesChanged = (handler: (list: SourceInfo[]) => void) => listen<SourceInfo[]>("sources_changed", handler);
 
-/** Without ids: the user took over the whole Quai (welcome window). */
+/** Without ids: the user took over the whole source list (welcome window). */
 export const markSeen = (ids?: string[]): Promise<void> => {
   if (inTauri) return invoke("mark_seen", { ids: ids ?? null });
   for (const s of MOCK_SOURCES) if (!ids || ids.includes(s.id)) s.new = false;
@@ -711,7 +711,7 @@ export async function openEntry(id: string, at: string): Promise<boolean> {
   if (id.startsWith("local:")) return false;
   const name = at.slice(at.lastIndexOf("/") + 1);
   await wait(1800); // the preview's download
-  setTimeout(() => mockEmit("opened_changed", { key: `${id}|${at}`, source: id, locator: at, name, local: `~/.cache/quaideck/open/${name}`, changed: true }), 2500);
+  setTimeout(() => mockEmit("opened_changed", { key: `${id}|${at}`, source: id, locator: at, name, local: `~/.cache/filedeck/open/${name}`, changed: true }), 2500);
   return true;
 }
 

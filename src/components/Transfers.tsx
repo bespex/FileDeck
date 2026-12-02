@@ -106,7 +106,7 @@ export function Transfers({ open, onToggle, overlay }: { open: boolean; onToggle
   const finished = state.jobs.some((j) => j.state.state !== "running" && j.state.state !== "waiting");
   if (!open) {
     return (
-      <aside aria-label={t("Transfers")} data-area="transfers" className="sx-chrome qd-side flex h-full flex-col items-center py-2">
+      <aside aria-label={t("Transfers")} data-area="transfers" className="sx-chrome fd-side flex h-full flex-col items-center py-2">
         <button type="button" onClick={onToggle} title={t("Show transfers")} aria-label={t("Show transfers")} className="relative rounded-sx-m p-1.5 text-ink-2 hover:bg-hover hover:text-ink">
           <ArrowLeftRight size={16} aria-hidden />
           {(busy > 0 || state.opened.length > 0) && (
@@ -117,7 +117,7 @@ export function Transfers({ open, onToggle, overlay }: { open: boolean; onToggle
     );
   }
   return (
-    <aside aria-label={t("Transfers")} data-area="transfers" tabIndex={-1} className={`sx-chrome qd-side flex h-full min-w-0 flex-col text-ink outline-none ${overlay ? "qd-float" : ""}`}>
+    <aside aria-label={t("Transfers")} data-area="transfers" tabIndex={-1} className={`sx-chrome fd-side flex h-full min-w-0 flex-col text-ink outline-none ${overlay ? "fd-float" : ""}`}>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3">
         <span className="text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{t("Transfers")}</span>
         {busy > 0 && <span className="text-xs text-info">{t("{n} running", { n: busy })}</span>}

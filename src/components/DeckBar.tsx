@@ -11,7 +11,7 @@ const PULL = 40;
 const button = "rounded-sx-m p-1.5 text-ink-3 hover:bg-hover hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent";
 
 /**
- * The bar beside the panes (between them when there are two), in the tone of the Quai: what concerns
+ * The bar beside the panes (between them when there are two), in the tone of the source bar: what concerns
  * both panes lives here (D25). Its buttons line up with the rows of the panes: one or two panes with
  * the path bar, swapping with the column heads. Dragging its free space moves the split, or pulls a
  * second pane out while there is only one.
@@ -28,7 +28,7 @@ export function DeckBar({ deck, draggable }: { deck: React.RefObject<HTMLElement
       aria-orientation="vertical"
       aria-label={t("Both panes")}
       title={draggable ? (dual ? t("Drag to move the split, double-click to even it out") : t("Drag to the left for a second pane")) : undefined}
-      className={`sx-chrome qd-deck-bar flex w-9 shrink-0 flex-col items-center pt-[var(--qd-deck-gap)] select-none ${draggable ? "cursor-col-resize" : ""}`}
+      className={`sx-chrome fd-deck-bar flex w-9 shrink-0 flex-col items-center pt-[var(--fd-deck-gap)] select-none ${draggable ? "cursor-col-resize" : ""}`}
       onPointerDown={(e) => {
         const box = deck.current?.getBoundingClientRect();
         if (!draggable || !box || e.target !== e.currentTarget) return;

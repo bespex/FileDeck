@@ -1,9 +1,7 @@
-# QuaiDeck
-
-Aussprache: „Kai-Deck“ [ˈkaɪ̯dɛk]
+# FileDeck
 
 Ein ruhiger Dateibrowser für Linux, der lokale Ordner, eigene Server (SSH/SFTP) und Proton Drive an
-einem Ort zusammenbringt, ohne FUSE-Mounts. Links liegt der **Quai** mit allen Quellen und ihrem Status, in
+einem Ort zusammenbringt, ohne FUSE-Mounts. Links liegt die **Quellenleiste** mit allen Quellen und ihrem Status, in
 der Mitte das **Deck** mit einer oder zwei Dateiansichten, rechts die **Transfers**. Dateien zieht man
 zwischen beliebigen Quellen hin und her; Remote-zu-Remote läuft als ein Vorgang.
 

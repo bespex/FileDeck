@@ -62,7 +62,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
   return (
     <div role="dialog" aria-modal="true" aria-label={t("Settings")} className="absolute inset-0 z-20 flex justify-center bg-black/20 pt-12" onClick={onClose}>
       <section
-        className="flex max-h-[85vh] w-[560px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-sx-l border border-overlay-line bg-overlay qd-float"
+        className="flex max-h-[85vh] w-[560px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-sx-l border border-overlay-line bg-overlay fd-float"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between border-b border-overlay-line px-4 py-3">

@@ -26,7 +26,7 @@ export function ContextMenu() {
       ref={ref}
       role="menu"
       style={{ left: x, top: y }}
-      className="fixed z-50 min-w-[220px] rounded-sx-m border border-overlay-line bg-overlay py-1 qd-float"
+      className="fixed z-50 min-w-[220px] rounded-sx-m border border-overlay-line bg-overlay py-1 fd-float"
       onKeyDown={(e) => {
         const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
         const i = buttons.indexOf(document.activeElement as HTMLButtonElement);

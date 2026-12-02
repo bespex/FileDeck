@@ -34,7 +34,7 @@ ein starkes im Review (`/code-review`), besonders bei M2, M5 und M8.
 | M5 | Integrationstests der Engine | mittel | Szenarien vorgegeben |
 | M6 | Gestaltung und Zusammenspiel der Zonen nach `docs/gestaltung.md` | **stark** | Urteil über Ruhe, Farbe und Hierarchie |
 | M6 | Virtualisierte Liste, Breadcrumbs, Aktionen, Transfer-Leiste | mittel | bekannte Muster |
-| M6 | Drag & Drop mit Shift und Aufklapp-Menü am Quai, Tastatur- und Fokusmodell | mittel | knifflig, aber gut prüfbar |
+| M6 | Drag & Drop mit Shift und Aufklapp-Menü an der Quellenleiste, Tastatur- und Fokusmodell | mittel | knifflig, aber gut prüfbar |
 | M6 | Übersetzungen, Symbole, kleine Texte | einfach | |
 | M7 | Willkommensfenster und Assistenten | mittel | Muster aus CodeDeck `welcome.rs` |
 | M7 | Texte der Fehlerhinweise und leeren Zustände | **stark** | kurz, richtig und hilfreich formulieren |

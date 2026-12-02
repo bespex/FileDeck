@@ -3,8 +3,8 @@
 
 /*
  * Colours come only from the be spex kit's roles (`--sx-…`, AGENTS.md): src/theme.ts puts the chosen
- * theme and style on <html>, the kit's stylesheet turns them into roles. QuaiDeck's own steps are
- * `--qd-…`. The fallbacks are the kit's Graphite, so the page looks right before any script ran.
+ * theme and style on <html>, the kit's stylesheet turns them into roles. FileDeck's own steps are
+ * `--fd-…`. The fallbacks are the kit's Graphite, so the page looks right before any script ran.
  */
 @theme {
   --font-sans: system-ui, "Inter", "Noto Sans", "Ubuntu", sans-serif;
@@ -24,7 +24,7 @@
   --color-line: var(--sx-divider, #3a3f46);
   --color-line-strong: var(--sx-line-strong, #4d545c);
 
-  /* Inside `.sx-chrome` (Quai, transfer bar) the kit may bind these differently (style axis "chrome") */
+  /* Inside `.sx-chrome` (source bar, transfer bar) the kit may bind these differently (style axis "chrome") */
   --color-chrome-panel: var(--sx-chrome-panel, var(--sx-panel, #24272c));
   --color-chrome-hover: var(--sx-chrome-hover, var(--sx-hover, #2e3238));
   --color-chrome-ink: var(--sx-chrome-ink, var(--sx-ink, #ecedf0));
@@ -52,7 +52,7 @@
 }
 
 /*
- * Inside the Quai and the transfer bar (`.sx-chrome`) the kit binds the roles anew (style axis
+ * Inside the source bar and the transfer bar (`.sx-chrome`) the kit binds the roles anew (style axis
  * "chrome": flat, raised, inverted). Tailwind's colours are set once on :root and would keep the
  * root's values there, so the same mapping is declared again in that scope. Status colours lean
  * toward the zone's ink, so they stay readable on an inverted (light) bar too.
@@ -81,10 +81,10 @@
 }
 
 /*
- * The side bars (Quai, transfers) after the style axis "structure": on the stage's tone with a line
+ * The side bars (source bar, transfers) after the style axis "structure": on the stage's tone with a line
  * (lines), on their own surface (surfaces), raised with a shadow over the Deck (depth).
  */
-.qd-side {
+.fd-side {
   position: relative;
   z-index: 1;
   background: var(--sx-surface, var(--sx-panel));
@@ -93,23 +93,23 @@
 
 /*
  * The Deck's depth (D26) follows the kit's style axis "structure": the panes lie on a ground in the
- * tone of the Quai (with the Deck bar on it), let in like wells (surfaces, the calm default), raised
+ * tone of the source bar (with the Deck bar on it), let in like wells (surfaces, the calm default), raised
  * like sheets (depth), or flat with hairlines and no gap (lines). The shadow of a well is drawn over
  * the pane's content (::after), since the rows' own backgrounds would hide an inset shadow.
  */
-.qd-deck-ground {
+.fd-deck-ground {
   background: var(--sx-surface, var(--sx-panel));
 }
-.qd-deck {
-  --qd-deck-gap: 6px;
+.fd-deck {
+  --fd-deck-gap: 6px;
 }
-.qd-pane {
+.fd-pane {
   position: relative;
-  margin: var(--qd-deck-gap);
+  margin: var(--fd-deck-gap);
   border-radius: var(--sx-radius-m, 6px);
   overflow: hidden;
 }
-.qd-pane::after {
+.fd-pane::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -123,63 +123,63 @@
     inset 4px 0 8px -6px var(--sx-shadow),
     inset 0 -1px 0 color-mix(in oklab, var(--sx-ink) 10%, transparent);
 }
-[data-sx-structure="depth"] .qd-pane {
+[data-sx-structure="depth"] .fd-pane {
   /* A sheet: lit along its top edge, a shadow below (the light edge carries it on dark themes) */
   box-shadow:
     0 0 0 1px var(--sx-divider),
     0 2px 3px var(--sx-shadow),
     0 10px 22px -10px var(--sx-shadow);
 }
-[data-sx-structure="depth"] .qd-pane::after {
+[data-sx-structure="depth"] .fd-pane::after {
   box-shadow: inset 0 1px 0 color-mix(in oklab, var(--sx-ink) 10%, transparent);
 }
-[data-sx-structure="lines"] .qd-deck {
-  --qd-deck-gap: 0px;
+[data-sx-structure="lines"] .fd-deck {
+  --fd-deck-gap: 0px;
 }
-[data-sx-structure="lines"] .qd-pane {
+[data-sx-structure="lines"] .fd-pane {
   border-radius: 0;
 }
-[data-sx-structure="lines"] .qd-pane::after {
+[data-sx-structure="lines"] .fd-pane::after {
   box-shadow: none;
 }
-[data-sx-structure="lines"] .qd-deck-bar {
+[data-sx-structure="lines"] .fd-deck-bar {
   border-inline: 1px solid var(--sx-divider);
 }
 
 /* Floating things (menus, dialogs, labels) take the kit's strong shadow */
-.qd-float {
+.fd-float {
   box-shadow: var(--sx-shadow-2, 0 14px 36px -6px rgb(0 0 0 / 0.45));
 }
 
 /*
- * A file QuaiDeck fetches to work with it (open with, D16): its icon becomes a softly pulsing arrow
+ * A file FileDeck fetches to work with it (open with, D16): its icon becomes a softly pulsing arrow
  * and a thin light runs along the row's bottom edge. Quiet, but bound to the file it concerns.
  */
-.qd-fetch-icon {
-  animation: qd-pulse 1.2s ease-in-out infinite;
+.fd-fetch-icon {
+  animation: fd-pulse 1.2s ease-in-out infinite;
 }
-.qd-fetch-bar {
+.fd-fetch-bar {
   position: absolute;
   inset: auto 0 0 0;
   height: 2px;
   overflow: hidden;
   pointer-events: none;
 }
-.qd-fetch-bar::after {
+.fd-fetch-bar::after {
   content: "";
   position: absolute;
   inset: 0;
   width: 35%;
   background: linear-gradient(90deg, transparent, var(--color-info), transparent);
-  animation: qd-sweep 1.4s ease-in-out infinite;
+  animation: fd-sweep 1.4s ease-in-out infinite;
 }
-@keyframes qd-pulse {
+@keyframes fd-pulse {
   50% {
     opacity: 0.35;
     transform: translateY(1px);
   }
 }
-@keyframes qd-sweep {
+@keyframes fd-sweep {
   from {
     transform: translateX(-100%);
   }
@@ -188,11 +188,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .qd-fetch-icon,
-  .qd-fetch-bar::after {
+  .fd-fetch-icon,
+  .fd-fetch-bar::after {
     animation: none;
   }
-  .qd-fetch-bar::after {
+  .fd-fetch-bar::after {
     width: 100%;
     opacity: 0.6;
   }

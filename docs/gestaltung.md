@@ -3,14 +3,14 @@
 Stand: 2026-11-30 · Status: abgestimmt
 
 Angelehnt an CodeDeck (`../CodeDeck/docs/KONZEPT.md` 4.7) und das be spex kit (`../kit/themes`). Die
-Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien, kein Leitstand.
+Regeln sind Anregungen, keine Übernahme: FileDeck ist ein Werkzeug für Dateien, kein Leitstand.
 
 ## Grundlage: be spex kit
 
 - Farbthema und Stil kommen aus `@bespex/themes`: dieselbe Auswahl wie in den anderen be-spex-Apps,
-  gespeichert von QuaiDeck selbst. Die Auswahl selbst ist `<sx-appearance>`.
-- Komponenten verwenden nur Rollen (`var(--sx-…)`), niemals Farbwerte. Eigene Stufen heißen `--qd-*`.
-- Genutzte Stilachsen: `shape`, `structure`, `density` (wichtig bei Dateilisten), `chrome` (Quai und
+  gespeichert von FileDeck selbst. Die Auswahl selbst ist `<sx-appearance>`.
+- Komponenten verwenden nur Rollen (`var(--sx-…)`), niemals Farbwerte. Eigene Stufen heißen `--fd-*`.
+- Genutzte Stilachsen: `shape`, `structure`, `density` (wichtig bei Dateilisten), `chrome` (Quellenleiste und
   Kopfzeilen als `.sx-chrome`), `effects` (gedämpft). `color` und `emphasis` erst, wenn sie gebraucht werden.
 - **App-Farbe Sand (D13)** wie die Ordner von Mint-X-Sand: Akzent `#b38e37`, hell `#e0cea4`. Sie erscheint
   im Symbol, auf der Website und der App-Seite, nie im Schriftzug und nicht als Akzent der Oberfläche
@@ -22,7 +22,7 @@ Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien
 
 ## Regeln
 
-1. **Der Quai ist das Radar, das Deck ist die Bühne.** Der Quai (links) und die Transfer-Leiste (rechts)
+1. **Die Quellenleiste ist das Radar, das Deck ist die Bühne.** Die Quellenleiste (links) und die Transfer-Leiste (rechts)
    dürfen rufen: Statuspunkte, Badges, der warme Ton „braucht dich“. Das Deck bleibt ruhig. Es trennt nur
    durch Ton, Abstand und Schrift; es gibt keine farbigen Kästen und keine Rahmen in Zustandsfarbe. Das
    aktive Pane erkennt man an einem feinen Akzentstrich in seiner Pfadleiste, nicht an einem Rahmen.
@@ -44,7 +44,7 @@ Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien
    Dateiname, Größe, Datum; Quelle mit Statuspunkt; Transfer mit Name, Balken, Rest. Pfade kürzen in der
    Mitte (`/srv/…/backups/2026`). Einzelheiten wie die vollständige Fehlermeldung, Rechte oder der
    genaue Ziel-Pfad stehen im Tooltip, in einer aufklappbaren Zeile oder im schwebenden Panel.
-4. **Größen gehören dem Benutzer.** Quai, Panes und Transfer-Leiste lassen sich in der Breite ziehen;
+4. **Größen gehören dem Benutzer.** Quellenleiste, Panes und Transfer-Leiste lassen sich in der Breite ziehen;
    ein Doppelklick auf den Trenner setzt die Standardbreite zurück. Die Trenner sind haarfein und zeigen
    sich erst beim Überfahren. Die Transfer-Leiste klappt zu einer schmalen Leiste mit Symbol und Badge
    zusammen, nicht zu nichts. Aufteilung und Breiten werden gemerkt. Was bei schmalen Fenstern
@@ -56,19 +56,19 @@ Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien
    alte Liste bleibt beim Nachladen stehen (abgeblendet), statt zu verschwinden. Dauert etwas länger als
    etwa 2 s, kommt ein Satz dazu, was gerade passiert („Verbinde mit storage … (Port 23)“), und ein
    Abbrechen.
-   Holt QuaiDeck eine einzelne Datei, um mit ihr zu arbeiten (Öffnen mit, D16), zeigt ihre Zeile das:
+   Holt FileDeck eine einzelne Datei, um mit ihr zu arbeiten (Öffnen mit, D16), zeigt ihre Zeile das:
    Das Symbol wird zu einem leise pulsierenden Pfeil nach unten, und unter der Zeile wandert ein feiner
    Lichtstreifen in der Farbe für „läuft“. Erst nach 0,25 s, damit Lokales nicht flackert; bei
    reduzierter Bewegung ein ruhender Streifen.
-7. **Fachsprache, wo es zählt.** Die Metaphern gelten nur für Orte: Quai und Deck. Für Transfers,
+7. **Fachsprache, wo es zählt.** Nur die Arbeitsfläche heißt „Deck“. Für Transfers,
    Fehler, Pfade und Rechte gelten die technischen Begriffe, und Fehlermeldungen nennen Ursache und
    nächsten Schritt („Server bietet nur Passwort-Anmeldung an. Schlüssel einrichten …“).
 
 ## Aufbau des Fensters
 
 ```
-┌ Quai ──────────┬ Deck ─────────────────────────────────────┬ Transfers ┐
-│ LOKAL          │ ▸ home / projekte / quaideck    [≡][⫼]    │ 2 laufen  │
+┌ Quellen ───────┬ Deck ─────────────────────────────────────┬ Transfers ┐
+│ LOKAL          │ ▸ home / projekte / filedeck    [≡][⫼]    │ 2 laufen  │
 │ ● Home         │ ───────────────────────────────────────── │ ───────── │
 │ ● Dokumente    │ Name                 Größe   Geändert     │ bild.raw  │
 │ SERVER         │ docs/                    —   heute 16:57  │ ▓▓▓░ 62 % │
@@ -80,17 +80,17 @@ Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien
 └────────────────┴───────────────────────────────────────────┴───────────┘
 ```
 
-Der Quai hat Zwischenüberschriften in Kapitälchen statt Karten. Unten steht immer „+ Quelle anbinden“.
+Die Quellenleiste hat Zwischenüberschriften in Kapitälchen statt Karten. Unten steht immer „+ Quelle anbinden“.
 Neu erkannte Quellen erscheinen mit grünem „neu“ und bleiben dort, bis man sie übernimmt oder ausblendet.
 
-**Deck-Leiste (D25):** eine schmale senkrechte Leiste im Ton des Quai, bei einem Pane rechts davon, bei
+**Deck-Leiste (D25):** eine schmale senkrechte Leiste im Ton der Quellenleiste, bei einem Pane rechts davon, bei
 zweien dazwischen. Sie trägt, was beide Panes betrifft: oben auf Höhe der Pfadleiste ein/zwei Panes (F3),
 auf Höhe der Spaltenköpfe Tauschen (Strg+F3), darunter nach einem Strich versteckte Dateien (Strg+H, für
 beide Panes gleich). Ihr freier Platz ist ein Griff: Ziehen verschiebt die Teilung (Doppelklick: hälftig),
 bei einem Pane zieht es ab 40 px ein zweites heraus. Jedes Pane behält in seiner Pfadleiste nur, was es
 allein betrifft: Schloss (D27), Strich, neuer Ordner, neue Datei, Strich, neu laden.
 
-**Tiefe (D26):** Die Panes liegen auf einem Grund im Ton des Quai. Wie, bestimmt die Stilachse
+**Tiefe (D26):** Die Panes liegen auf einem Grund im Ton der Quellenleiste. Wie, bestimmt die Stilachse
 „structure“: eingesunken (`surfaces`, Vorgabe), erhaben (`depth`) oder flach mit Haarlinien (`lines`).
 
 ## Fenstergrößen (entschieden, D15)
@@ -99,17 +99,17 @@ Mindestgröße des Fensters: 640 × 420 px. Darunter lässt es sich nicht verkle
 
 | Bereich | Mindestbreite | Standardbreite |
 |---|---|---|
-| Quai offen / als Symbolleiste | 180 px / 48 px | 240 px |
+| Quellenleiste offen / als Symbolleiste | 180 px / 48 px | 240 px |
 | Pane | 320 px | Rest, bei zwei Panes hälftig (Teilung an der Deck-Leiste ziehbar) |
 | Deck-Leiste | 36 px | 36 px |
 | Transfer-Leiste offen / schmal | 260 px / 40 px | 320 px |
 
-Wird das Fenster schmaler, gibt QuaiDeck in dieser Reihenfolge Platz ab. Jede Stufe greift erst, wenn
+Wird das Fenster schmaler, gibt FileDeck in dieser Reihenfolge Platz ab. Jede Stufe greift erst, wenn
 die Mindestbreiten sonst unterschritten würden:
 
 1. **Transfer-Leiste wird schmal** (Symbol und Badge). Aufgeklappt legt sie sich als Panel über das Deck,
    statt es zu verdrängen, und schließt mit Esc.
-2. **Quai wird zur Symbolleiste** (Symbol der Quelle, Statuspunkt; Name im Tooltip). Aufgeklappt
+2. **Quellenleiste wird zur Symbolleiste** (Symbol der Quelle, Statuspunkt; Name im Tooltip). Aufgeklappt
    ebenfalls als Panel über dem Deck.
 3. **Spalten der Dateiliste fallen weg:** unter 420 px Pane-Breite das Datum, unter 340 px die Größe. Der
    Name bleibt immer; das Weggefallene steht im Tooltip der Zeile.
@@ -119,7 +119,7 @@ die Mindestbreiten sonst unterschritten würden:
    wieder nebeneinander.
 
 Was man in einer Stufe selbst auf- oder zuklappt, gilt, bis das Fenster wieder breit genug ist (wie bei
-CodeDeck). In der Höhe scrollen Quai, Liste und Warteschlange jeweils für sich; Pfadleiste,
+CodeDeck). In der Höhe scrollen Quellenleiste, Liste und Warteschlange jeweils für sich; Pfadleiste,
 Spaltenköpfe und Kopf der Transfer-Leiste bleiben stehen.
 
 Ein langer Pfad faltet seine mittleren Ordner hinter „…“ (ein Klick listet sie); der erste Ordner und
@@ -138,9 +138,9 @@ nur der Ordner, öffnet es den Startordner der Quelle.
 - Innerhalb derselben Quelle wird serverseitig verschoben oder kopiert, ohne Umweg über die Platte.
 - Alles, was Ziehen kann, geht auch per Tastatur (siehe „Tastatur“).
 
-### Drop auf den Quai (entschieden, D4)
+### Drop auf die Quellenleiste (entschieden, D4)
 
-Eine Quelle im Quai ist kein Ordner, sondern ein ganzer Speicher. Ein Drop darauf braucht deshalb ein
+Eine Quelle in der Quellenleiste ist kein Ordner, sondern ein ganzer Speicher. Ein Drop darauf braucht deshalb ein
 Zielverzeichnis, das man in dem Moment nicht sieht. Vorschlag:
 
 1. **Drop direkt auf die Quelle** → in den **zuletzt geöffneten Ordner dieser Quelle**, sonst in ihren
@@ -158,18 +158,18 @@ Zwei-Fenster-Dateimanagern und von GNOME.
 
 | Zweck | Taste |
 |---|---|
-| Bereich wechseln: Quai, linkes Pane, rechtes Pane, Transfers | F6 / Shift+F6 im Kreis; Tab wechselt zwischen den Panes |
+| Bereich wechseln: Quellenleiste, linkes Pane, rechtes Pane, Transfers | F6 / Shift+F6 im Kreis; Tab wechselt zwischen den Panes |
 | In der Liste bewegen, öffnen, eine Ebene hoch | Pfeiltasten, Pos1/Ende, Enter, Rücktaste |
 | Auswählen | Shift+Pfeil (Bereich), Strg+Leertaste (einzeln umschalten), Strg+A (alle) |
 | Pfadleiste bearbeiten | Strg+L |
 | **Kopieren ins andere Pane** | F5 |
 | **Verschieben ins andere Pane** | Shift+F5 |
-| **Kopieren nach … / Verschieben nach …** | Strg+Shift+C / Strg+Shift+X: Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf dem Quai (D4); Ordner per Pfeiltasten, Enter bestätigt |
-| Zwischenablage | Strg+C / Strg+X, dann Strg+V im Ziel-Pane oder auf einer Quelle im Quai (in deren zuletzt geöffneten Ordner, wie D4) |
+| **Kopieren nach … / Verschieben nach …** | Strg+Shift+C / Strg+Shift+X: Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf der Quellenleiste (D4); Ordner per Pfeiltasten, Enter bestätigt |
+| Zwischenablage | Strg+C / Strg+X, dann Strg+V im Ziel-Pane oder auf einer Quelle in der Quellenleiste (in deren zuletzt geöffneten Ordner, wie D4) |
 | Umbenennen, Ordner anlegen, Datei anlegen, Löschen | F2, F7, Shift+F4, Entf (Papierkorb, wo es einen gibt; D8), Shift+Entf (endgültig, mit Bestätigung) |
 | Single/Dual-Pane, Panes tauschen | F3, Strg+F3 |
 | Versteckte Dateien (beide Panes) | Strg+H |
-| Quelle öffnen | im Quai Enter oder Klick (links), Strg+Enter oder Mittelklick (rechts, D24) |
+| Quelle öffnen | in der Quellenleiste Enter oder Klick (links), Strg+Enter oder Mittelklick (rechts, D24) |
 | Transfers | im Bereich Transfers: Pfeiltasten, Entf bricht ab, R wiederholt |
 | Dialoge | Enter bestätigt die Vorgabe, Esc bricht ab; im Konfliktdialog unterstrichene Buchstaben (Ü, S, B) und „für alle“ mit Leertaste |
 

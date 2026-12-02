@@ -6,9 +6,9 @@ SSH-Host, Proton Drive); Provider = der Code, der eine Art von Quelle bedient.
 ## 1. Aufteilung
 
 ```
-QuaiDeck/
+FileDeck/
 ├─ Cargo.toml                 Workspace
-├─ crates/quaideck-core/      ohne Tauri, vollständig testbar
+├─ crates/filedeck-core/      ohne Tauri, vollständig testbar
 │  ├─ model.rs                FileEntry, SourceId, RemotePath, Fehler
 │  ├─ provider/               Trait StorageProvider; local.rs, sftp/, proton/
 │  ├─ sources.rs              Registry: erkannte + eigene Quellen, Änderungen, „neu“, Beobachten
@@ -42,9 +42,9 @@ pub struct FileEntry {
 ```
 
 `SourceId` ist stabil und lesbar: `local:home`, `local:mount:<uuid oder pfad>`, `ssh:<host-alias>`,
-`ssh-own:<uuid>` (in QuaiDeck angelegt), `proton:default`.
+`ssh-own:<uuid>` (in FileDeck angelegt), `proton:default`.
 
-Fehler: ein Typ `Error { kind, message, hint }` (`crates/quaideck-core/src/error.rs`). `kind` ist eins
+Fehler: ein Typ `Error { kind, message, hint }` (`crates/filedeck-core/src/error.rs`). `kind` ist eins
 von NotFound, AlreadyExists, InvalidName, PermissionDenied, AuthRequired, HostKeyUnknown, HostKeyChanged,
 Unreachable, Timeout, Cancelled, Unsupported, NotTransferable, NoSpace, Protocol, Io. `hint` ist der nächste
 Schritt für den Nutzer (siehe Gestaltungsregel 7): ein englischer Text als Übersetzungsschlüssel mit
@@ -53,7 +53,7 @@ Werten (`Hint { key, params }`). Er wird im Provider gesetzt, weil nur dieser di
 
 ## 3. Provider-Schnittstelle
 
-Stand nach M2 (`crates/quaideck-core/src/provider/mod.rs`):
+Stand nach M2 (`crates/filedeck-core/src/provider/mod.rs`):
 
 ```rust
 #[async_trait]
@@ -61,7 +61,7 @@ pub trait StorageProvider: Send + Sync {
     fn id(&self) -> &SourceId;
     fn capabilities(&self) -> Capabilities;   // server_copy, server_move, trash, dir_size, checksum, terminal
     fn status(&self) -> SourceStatus;
-    fn watch_status(&self) -> watch::Receiver<SourceStatus>;   // für den Quai
+    fn watch_status(&self) -> watch::Receiver<SourceStatus>;   // für die Quellenleiste
     async fn connect(&self) -> Result<()>;    // Operationen verbinden auch von selbst
     async fn disconnect(&self);
     async fn root(&self) -> Result<Locator>;  // Startordner: Home, /my-files
@@ -82,7 +82,7 @@ pub trait StorageProvider: Send + Sync {
     async fn server_move(&self, at: &Locator, parent: &Locator) -> Result<()> { unsupported }
     async fn dir_size(&self, at: &Locator) -> Result<u64> { unsupported }
     async fn checksum(&self, at: &Locator) -> Result<String> { unsupported }   // SHA-256, hex
-    // „Terminal hier“ (D28): lokal eine Shell im Ordner, SFTP `ssh -t` mit tmux-Sitzung `quaideck`
+    // „Terminal hier“ (D28): lokal eine Shell im Ordner, SFTP `ssh -t` mit tmux-Sitzung `filedeck`
     fn shell_at(&self, dir: &Locator) -> Option<ShellAt> { None }
     // Ziel eines Links, wie im Link geschrieben (Ordnerstatistik: Links nach außen)
     async fn read_link(&self, at: &Locator) -> Result<String> { unsupported }
@@ -92,7 +92,7 @@ pub trait StorageProvider: Send + Sync {
 Wer fragt (`Asker`) und wo die Geheimnisse liegen (`SecretCache`), bekommt ein Provider beim Anlegen.
 Er braucht beides auch für Wiederverbindungen mitten in einer Operation, nicht nur beim ersten Verbinden.
 
-- **Nie halb geschrieben:** Ein Upload schreibt in eine versteckte Datei `.<name>.quaideck-part-<id>`
+- **Nie halb geschrieben:** Ein Upload schreibt in eine versteckte Datei `.<name>.filedeck-part-<id>`
   neben dem Ziel und benennt sie erst am Ende um (bei SFTP mit `posix-rename`, wo vorhanden). Bei Fehler
   oder Abbruch wird sie gelöscht. Listings blenden solche Dateien aus.
 
@@ -115,15 +115,15 @@ sind POSIX mit `\/` für einen Schrägstrich im Namen; ein nicht lesbarer Name w
 ## 4. Quellen und Status
 
 `Registry` (`sources.rs`) vereint erkannte Quellen (ssh-config, lokale Orte, Proton) mit den Abweichungen aus
-`sources.toml` (ausgeblendet, umbenannt, Startpfad, Reihenfolge) und den in QuaiDeck angelegten
+`sources.toml` (ausgeblendet, umbenannt, Startpfad, Reihenfolge) und den in FileDeck angelegten
 Quellen. Ändern sich Erkennung oder Status, sendet sie `sources_changed` bzw. `source_status`.
 
 Ids: `local:home`, `local:<pfad>` (XDG-Ordner, Lesezeichen), `local:mount:<pfad>`, `ssh:<alias>`,
 `ssh-own:<uuid>`, `proton:default`, `rclone:<remote>`. Eine Quelle ist „neu“, bis der Nutzer sie gesehen hat (`seen.json` im Zustandsordner;
-vor dem ersten „Quai übernehmen“ ist alles neu, selbst angelegte Server nie). Ein gesehener Host, der aus
+vor dem ersten „Quellen übernehmen“ ist alles neu, selbst angelegte Server nie). Ein gesehener Host, der aus
 der ssh-config verschwindet, bleibt mit `Origin::Gone`, bis man ihn entfernt. Eine unlesbare
 `sources.toml` wird nie überschrieben. Beobachtet werden mit `notify` die Ordner der ssh-config und
-ihrer Includes, `~/.config` (user-dirs), `~/.config/gtk-3.0` und `~/.config/quaideck`; die Laufwerke
+ihrer Includes, `~/.config` (user-dirs), `~/.config/gtk-3.0` und `~/.config/filedeck`; die Laufwerke
 alle 5 s über `/proc/self/mountinfo` (inotify sieht dort nichts). Änderungen kommen gebündelt nach
 300 ms Ruhe. Tauri sendet die neue Liste als Event `sources_changed`.
 
@@ -138,7 +138,7 @@ NotConnected ─(TCP-Test)→ Reachable / Unreachable
 
 **SFTP (M2, `provider/sftp/`):** Ein Host aus der ssh-config wird bei jedem Verbinden mit `ssh -G <host>`
 aufgelöst (`target.rs`). Das ist OpenSSHs eigene Lesart mit `Include`, `Match`, Wildcards und Vorgaben,
-so sehen QuaiDeck und `ssh <host>` dasselbe. Je Host gibt es eine SSH-Verbindung mit einer SFTP-Sitzung,
+so sehen FileDeck und `ssh <host>` dasselbe. Je Host gibt es eine SSH-Verbindung mit einer SFTP-Sitzung,
 Keepalive 30 s × 3, und höchstens 4 gleichzeitige Up- und Downloads. Lesende Operationen (`list`,
 `stat`, `root`, `dir_size`, `checksum`) wiederholen sich einmal auf frischer Verbindung, wenn die alte
 verloren ging. Schreibende tun das nie von selbst. Ein laufender Transfer meldet den Fehler und kann
@@ -148,13 +148,13 @@ genannten zuerst), Schlüsseldateien, Keyboard-Interactive, Passwort (`connect.r
 die ganze Datei unbrauchbar macht.
 
 **rclone (M6c, `provider/rclone/`, D29):** Jedes Remote der `rclone.conf` ist eine Quelle; alle teilen
-sich einen `rclone rcd`, den QuaiDeck beim ersten Gebrauch als Kindprozess startet (`rcd.rs`): Unix-Socket
-im privaten Ordner `$XDG_RUNTIME_DIR/quaideck-run` (0700), kein TCP-Port, `PR_SET_PDEATHSIG`, damit er mit
-QuaiDeck endet; antwortet er nicht mehr, startet der nächste Aufruf ihn neu. Aufrufe sind HTTP/1.0-POSTs
+sich einen `rclone rcd`, den FileDeck beim ersten Gebrauch als Kindprozess startet (`rcd.rs`): Unix-Socket
+im privaten Ordner `$XDG_RUNTIME_DIR/filedeck-run` (0700), kein TCP-Port, `PR_SET_PDEATHSIG`, damit er mit
+FileDeck endet; antwortet er nicht mehr, startet der nächste Aufruf ihn neu. Aufrufe sind HTTP/1.0-POSTs
 mit JSON (Zeitlimit 90 s). Up-, Downloads und Kopien auf dem Server laufen als rclone-Job
 (`_async`, eigene `_group`): Fortschritt aus `core/stats`, Abbruch über `job/stop`. Was ein Remote auf dem
 Server kann, sagt `operations/fsinfo` (`Copy`, `Move`, `DirMove` → `Capabilities`); den Papierkorb kennt
-QuaiDeck je Typ (Google Drive, OneDrive), endgültiges Löschen über einen Verbindungs-Parameter
+FileDeck je Typ (Google Drive, OneDrive), endgültiges Löschen über einen Verbindungs-Parameter
 (`NAME,use_trash=false:`). Fehlertexte von rclone werden zu Fehlerarten; eine abgelaufene Anmeldung wird
 `AuthRequired` mit dem Befehl `rclone config reconnect NAME:` als Hinweis.
 
@@ -172,8 +172,8 @@ erneut, und betroffene Transfers warten so lange.
 
 ## 5a. Öffnen entfernter Dateien (D16)
 
-`open_default` lädt eine entfernte Datei nach `~/.cache/quaideck/open/<quelle>/<pfad>` und übergibt sie
-an `xdg-open`. QuaiDeck beobachtet die Kopie (`notify`). Ändert sie sich, erscheint in der
+`open_default` lädt eine entfernte Datei nach `~/.cache/filedeck/open/<quelle>/<pfad>` und übergibt sie
+an `xdg-open`. FileDeck beobachtet die Kopie (`notify`). Ändert sie sich, erscheint in der
 Transfer-Leiste „geändert – hochladen?“; erst ein Klick legt einen normalen Upload-Job an (mit
 Konfliktprüfung gegen den Stand am Ziel). Die Kopien werden beim Beenden behalten, solange eine Änderung
 nicht hochgeladen ist, sonst gelöscht.
@@ -189,7 +189,7 @@ Auftrag (Copy/Move, Quellen, Ziel) → Planung → Aufgaben je Datei → Schedul
    jeweils mit „für alle“). Nicht übertragbare Einträge (Proton Docs) werden übersprungen und gemeldet.
 2. **Weg wählen:** gleiche Quelle mit `server_copy`/`server_move` → serverseitig (SFTP: `rename`;
    Kopie über `copy-data`, oder `cp -r`, wenn für den Host Shell-Befehle erlaubt sind, D7; Löschen dann mit `rm -rf`, D22); lokal
-   beteiligt → direkt; sonst → **Brücke** (D9): Datei für Datei nach `~/.cache/quaideck/bridge/<job>/`
+   beteiligt → direkt; sonst → **Brücke** (D9): Datei für Datei nach `~/.cache/filedeck/bridge/<job>/`
    herunterladen, hochladen und lokal löschen. Vorher wird geprüft, ob Platz für die größten gleichzeitig
    laufenden Dateien frei ist. Das Verzeichnis räumt ein Guard nach jedem Ende auf (auch bei Fehler oder
    Abbruch) und zusätzlich der Programmstart.
@@ -226,6 +226,6 @@ damit die Oberfläche mit `vite` allein in der Vorschau läuft (wie bei CodeDeck
 
 ## 8. Protokoll
 
-`tracing`, Datei unter `~/.local/state/quaideck/quaideck.log` (rotierend). Protokolliert werden
+`tracing`, Datei unter `~/.local/state/filedeck/filedeck.log` (rotierend). Protokolliert werden
 Befehle, Aufrufe des Proton-CLI (ohne Umgebung) und Fehler. Passwörter, Passphrasen und Antworten auf
 Keyboard-Interactive werden nie protokolliert.

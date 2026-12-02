@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Minimal rights for the QuaiDeck window: events and the webview itself.","local":true,"windows":["main"],"permissions":["core:event:default","core:webview:default","core:window:default"]}}
+{"default":{"identifier":"default","description":"Minimal rights for the FileDeck window: events and the webview itself.","local":true,"windows":["main"],"permissions":["core:event:default","core:webview:default","core:window:default"]}}

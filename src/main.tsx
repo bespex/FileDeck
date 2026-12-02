@@ -10,9 +10,9 @@ import { transfersStore } from "./state/transfers";
 import { uiStore } from "./state/ui";
 
 // The preview only: the states readable from outside, for tools/shot.mjs `eval:`
-if (!inTauri) Object.assign(window, { qd: { deck: deckState, transfers: transfersStore, ui: uiStore } });
+if (!inTauri) Object.assign(window, { fd: { deck: deckState, transfers: transfersStore, ui: uiStore } });
 
-// The right mouse button belongs to QuaiDeck (context menus come with M6), not to the web view's menu
+// The right mouse button belongs to FileDeck (context menus come with M6), not to the web view's menu
 // with Reload and Inspect. Text fields keep theirs; Shift + right click still opens it for developers.
 document.addEventListener("contextmenu", (e) => {
   const editable = (e.target as HTMLElement).closest("input, textarea, [contenteditable=true]");

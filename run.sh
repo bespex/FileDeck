@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Start QuaiDeck as it is in the working tree.
+# Start FileDeck as it is in the working tree.
 #
 #   ./run.sh              with hot reload: frontend changes appear at once, Rust changes rebuild and restart
 #   ./run.sh --release    optimized build without packaging, then start it
-#   ./run.sh --link       make this script available everywhere as `quaideck-dev`
+#   ./run.sh --link       make this script available everywhere as `filedeck-dev`
 
 set -euo pipefail
 
@@ -16,8 +16,8 @@ case "${1:-}" in
     ;;
   --link)
     mkdir -p "$HOME/.local/bin"
-    ln -sfn "$repo/run.sh" "$HOME/.local/bin/quaideck-dev"
-    echo "Linked: $HOME/.local/bin/quaideck-dev -> $repo/run.sh"
+    ln -sfn "$repo/run.sh" "$HOME/.local/bin/filedeck-dev"
+    echo "Linked: $HOME/.local/bin/filedeck-dev -> $repo/run.sh"
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Note: $HOME/.local/bin is not in your PATH." ;; esac
     exit 0
     ;;
@@ -38,8 +38,8 @@ if [[ "${1:-}" == --release ]]; then
   npm run --silent tauri -- build --no-bundle
   # Where cargo builds to: target/, unless configured otherwise (CARGO_TARGET_DIR, build.target-dir)
   target="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
-  echo "QuaiDeck (release)"
-  exec "${target:-$repo/target}/release/quaideck"
+  echo "FileDeck (release)"
+  exec "${target:-$repo/target}/release/filedeck"
 fi
 
 # The dev server needs its fixed port; a second instance would fail with an unclear error
@@ -48,5 +48,5 @@ if (exec 3<>/dev/tcp/127.0.0.1/1430) 2>/dev/null; then
   exit 1
 fi
 
-echo "QuaiDeck (dev)"
+echo "FileDeck (dev)"
 exec npx tauri dev

@@ -3,7 +3,7 @@ import { AskDialog, DeleteDialog, DragLabel, LockedPaneDialog, NoticeDialog, Sta
 import { ContextMenu } from "./components/ContextMenu";
 import { Deck } from "./components/Deck";
 import { Divider } from "./components/Divider";
-import { Quai } from "./components/Quai";
+import { SourceBar } from "./components/SourceBar";
 import { Settings } from "./components/Settings";
 import { Transfers } from "./components/Transfers";
 import { onKey } from "./keys";
@@ -26,14 +26,14 @@ function useWidth() {
 }
 
 /**
- * The window: Quai, Deck, transfers (docs/gestaltung.md). When it gets narrow, space goes in a fixed
- * order (D15): the transfer bar becomes slim, then the Quai shows only symbols, columns go in the
+ * The window: source bar, Deck, transfers (docs/gestaltung.md). When it gets narrow, space goes in a fixed
+ * order (D15): the transfer bar becomes slim, then the source bar shows only symbols, columns go in the
  * panes, and two panes become tabs. A folded bar opens as a panel over the Deck.
  */
 export default function App() {
   const [layout, change] = useLayout();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [overlay, setOverlay] = useState<null | "quai" | "transfers">(null);
+  const [overlay, setOverlay] = useState<null | "sources" | "transfers">(null);
   const { dual } = useStore(deckStore);
   const width = useWidth();
   const jobsStarted = useStore(submitted);
@@ -59,12 +59,12 @@ export default function App() {
   }, []);
 
   const panes = dual ? 2 : 1;
-  const fits = (quai: number, transfers: number) => width >= quai + transfers + panes * LIMITS.pane + LIMITS.deckBar + 2;
-  const slimTransfers = !fits(layout.quai, layout.transfers);
-  const compactQuai = slimTransfers && !fits(layout.quai, LIMITS.transfersSlim);
-  const quaiWidth = compactQuai ? 48 : layout.quai;
+  const fits = (sources: number, transfers: number) => width >= sources + transfers + panes * LIMITS.pane + LIMITS.deckBar + 2;
+  const slimTransfers = !fits(layout.sources, layout.transfers);
+  const compactSources = slimTransfers && !fits(layout.sources, LIMITS.transfersSlim);
+  const sourcesWidth = compactSources ? 48 : layout.sources;
   const transfersOpen = layout.transfersOpen && !slimTransfers;
-  const tabs = dual && width - quaiWidth - (transfersOpen ? layout.transfers : LIMITS.transfersSlim) - LIMITS.deckBar < 2 * LIMITS.pane;
+  const tabs = dual && width - sourcesWidth - (transfersOpen ? layout.transfers : LIMITS.transfersSlim) - LIMITS.deckBar < 2 * LIMITS.pane;
 
   // A new job opens the bar, if there is room; else its badge tells (briefing B)
   useEffect(() => {
@@ -80,13 +80,13 @@ export default function App() {
 
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-base text-ink">
-      <div style={{ width: quaiWidth }} className="h-full shrink-0">
-        <Quai compact={compactQuai} onSettings={() => setSettingsOpen(true)} />
+      <div style={{ width: sourcesWidth }} className="h-full shrink-0">
+        <SourceBar compact={compactSources} onSettings={() => setSettingsOpen(true)} />
       </div>
-      {!compactQuai && (
-        <Divider side="left" width={layout.quai} onWidth={(w) => change({ quai: clamp(w, LIMITS.quai) })} onReset={() => change({ quai: LIMITS.quai.standard })} />
+      {!compactSources && (
+        <Divider side="left" width={layout.sources} onWidth={(w) => change({ sources: clamp(w, LIMITS.sources) })} onReset={() => change({ sources: LIMITS.sources.standard })} />
       )}
-      {compactQuai && <div className="w-px shrink-0 bg-line" />}
+      {compactSources && <div className="w-px shrink-0 bg-line" />}
       <Deck tabs={tabs} />
       {transfersOpen && (
         <Divider

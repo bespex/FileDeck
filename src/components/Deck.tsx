@@ -15,9 +15,9 @@ export function Deck({ tabs }: { tabs: boolean }) {
   const box = useRef<HTMLElement>(null);
   if (dual && tabs) {
     return (
-      <main ref={box} aria-label={t("Deck")} className="qd-deck relative isolate flex h-full min-w-0 flex-1">
-        <div aria-hidden className="sx-chrome qd-deck-ground absolute inset-0 -z-10" />
-        <div className="qd-pane flex min-w-0 flex-1 flex-col bg-base">
+      <main ref={box} aria-label={t("Deck")} className="fd-deck relative isolate flex h-full min-w-0 flex-1">
+        <div aria-hidden className="sx-chrome fd-deck-ground absolute inset-0 -z-10" />
+        <div className="fd-pane flex min-w-0 flex-1 flex-col bg-base">
           <div role="tablist" className="flex h-9 shrink-0 items-end gap-1 border-b border-line px-2">
             {([0, 1] as Side[]).map((side) => (
               <button
@@ -42,15 +42,15 @@ export function Deck({ tabs }: { tabs: boolean }) {
     );
   }
   return (
-    <main ref={box} aria-label={t("Deck")} className="qd-deck relative isolate flex h-full min-w-0 flex-1">
-      {/* The ground: in the Quai's tone, without rebinding the colours of the panes on it */}
-      <div aria-hidden className="sx-chrome qd-deck-ground absolute inset-0 -z-10" />
-      <div className="qd-pane flex min-w-0" style={{ flex: dual ? `${split} 1 0` : "1 1 0" }}>
+    <main ref={box} aria-label={t("Deck")} className="fd-deck relative isolate flex h-full min-w-0 flex-1">
+      {/* The ground: in the source bar's tone, without rebinding the colours of the panes on it */}
+      <div aria-hidden className="sx-chrome fd-deck-ground absolute inset-0 -z-10" />
+      <div className="fd-pane flex min-w-0" style={{ flex: dual ? `${split} 1 0` : "1 1 0" }}>
         <Pane side={0} narrow={false} />
       </div>
       <DeckBar deck={box} draggable />
       {dual && (
-        <div className="qd-pane flex min-w-0" style={{ flex: `${1 - split} 1 0` }}>
+        <div className="fd-pane flex min-w-0" style={{ flex: `${1 - split} 1 0` }}>
           <Pane side={1} narrow={false} />
         </div>
       )}

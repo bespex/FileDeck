@@ -14,6 +14,6 @@ einen neuen Platz; Shift+F4 (neue Datei) entfällt mit Strg+N; „Ansehen“/„
 Viewer/Editoren (Briefing), also wohl über System-Anwendungen.
 
 ## Überschreiben in Proton als neue Version
-Statt die alte Datei beim Überschreiben in den Papierkorb zu legen (`replace`), könnte QuaiDeck in Proton
+Statt die alte Datei beim Überschreiben in den Papierkorb zu legen (`replace`), könnte FileDeck in Proton
 Drive eine neue Version anlegen (`create-new-revision`): die Versionsgeschichte bleibt, der Papierkorb
 füllt sich nicht.

@@ -1,5 +1,5 @@
 // The keyboard (D14, docs/gestaltung.md "Tastatur"): every function without a mouse. One handler for
-// the window; what a key does depends on the area that has the focus (Quai, a pane, transfers).
+// the window; what a key does depends on the area that has the focus (source bar, a pane, transfers).
 
 import * as deck from "./state/deck";
 import { type Side, deckStore } from "./state/deck";
@@ -7,16 +7,16 @@ import { uiStore } from "./state/ui";
 import { askTransfer, sourceCaps } from "./components/Pane";
 import { asksStore } from "./state/asks";
 
-type Area = "quai" | "pane0" | "pane1" | "transfers";
+type Area = "sources" | "pane0" | "pane1" | "transfers";
 
 function areaOf(el: Element | null): Area | null {
   return (el?.closest("[data-area]")?.getAttribute("data-area") as Area) ?? null;
 }
 
-/** F6 / Shift+F6: Quai → left pane → right pane → transfers, in a circle. */
+/** F6 / Shift+F6: source bar → left pane → right pane → transfers, in a circle. */
 function cycle(back: boolean) {
   const { dual } = deckStore.get();
-  const order: Area[] = dual ? ["quai", "pane0", "pane1", "transfers"] : ["quai", "pane0", "transfers"];
+  const order: Area[] = dual ? ["sources", "pane0", "pane1", "transfers"] : ["sources", "pane0", "transfers"];
   const now = areaOf(document.activeElement) ?? "pane0";
   const next = order[(order.indexOf(now) + (back ? order.length - 1 : 1)) % order.length];
   focusArea(next);
@@ -55,11 +55,11 @@ export function onKey(e: KeyboardEvent) {
         cycle(e.shiftKey);
         return true;
       case "Tab":
-        if (!dual || area === "quai" || area === "transfers") return false;
+        if (!dual || area === "sources" || area === "transfers") return false;
         focusArea(side === 0 ? "pane1" : "pane0");
         return true;
     }
-    if (area === "transfers" || area === "quai") return false;
+    if (area === "transfers" || area === "sources") return false;
     const p = deck.pane(side);
     const list = deck.sorted(p);
     switch (true) {
@@ -94,7 +94,7 @@ export function onKey(e: KeyboardEvent) {
         deck.selectAll(side);
         return true;
       case e.key.toLowerCase() === "l" && ctrl:
-        window.dispatchEvent(new CustomEvent("quaideck:path", { detail: side }));
+        window.dispatchEvent(new CustomEvent("filedeck:path", { detail: side }));
         return true;
       case e.key === "F2":
         deck.startRename(side);

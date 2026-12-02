@@ -136,8 +136,8 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
         setTyping(true);
       }
     };
-    window.addEventListener("quaideck:path", open);
-    return () => window.removeEventListener("quaideck:path", open);
+    window.addEventListener("filedeck:path", open);
+    return () => window.removeEventListener("filedeck:path", open);
   }, [side, p.dir]);
   const source = p.source ? sourceById(p.source) : undefined;
   if (!p.source) return <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-3">{extra}</div>;
@@ -234,7 +234,7 @@ function NameField({ side, initial }: { side: Side; initial: string }) {
         onBlur={() => !problem && deck.stopEditing(side)}
         className="w-full rounded-sx-s border border-accent bg-field px-1 py-0 text-sm text-ink outline-none"
       />
-      {problem && <span className="absolute top-full left-0 z-10 mt-1 rounded-sx-s bg-overlay px-2 py-1 text-xs whitespace-nowrap text-danger qd-float">{problem}</span>}
+      {problem && <span className="absolute top-full left-0 z-10 mt-1 rounded-sx-s bg-overlay px-2 py-1 text-xs whitespace-nowrap text-danger fd-float">{problem}</span>}
     </span>
   );
 }
@@ -244,7 +244,7 @@ function rowDetails(e: FileEntry): string {
   const lines = [e.flags.nameUnreadable ? t("(name not readable)") : e.name];
   const facts = [be.isDirLike(e) ? t("Folder") : e.size != null ? formatSize(e.size, e.flags.sizeEstimated) : null, e.modified ? new Date(e.modified).toLocaleString(LOCALE) : null];
   if (facts.some(Boolean)) lines.push(facts.filter(Boolean).join(" · "));
-  if (e.flags.sameName) lines.push(t("Several files here have this name: QuaiDeck cannot tell them apart and leaves them alone."));
+  if (e.flags.sameName) lines.push(t("Several files here have this name: FileDeck cannot tell them apart and leaves them alone."));
   else if (e.flags.notTransferable) lines.push(t("A document of the cloud service: open it in the browser; it is not copied."));
   return lines.join("\n");
 }
@@ -413,7 +413,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
         }}
         className={`relative min-h-0 flex-1 overflow-auto outline-none ${p.loading && p.entries.length ? "opacity-60" : ""}`}
       >
-        {!p.source && <p className="p-8 text-center text-sm text-ink-3">{t("Open a source on the Quai to see its files here.")}</p>}
+        {!p.source && <p className="p-8 text-center text-sm text-ink-3">{t("Open a source in the source bar to see its files here.")}</p>}
         {p.source && p.error && (
           <div className="p-6 text-sm">
             <p className="text-danger">{hintText(p.error)}</p>
@@ -445,7 +445,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
             </div>
             {login && (
               <div className="mt-3 rounded-sx-m bg-panel p-3 font-mono text-xs text-ink-2">
-                <p className="mb-1 font-sans text-ink-3">{t("The browser opens for the sign-in. QuaiDeck waits until it is done.")}</p>
+                <p className="mb-1 font-sans text-ink-3">{t("The browser opens for the sign-in. FileDeck waits until it is done.")}</p>
                 {login.map((l, i) => (
                   <p key={i}>{l}</p>
                 ))}
@@ -515,8 +515,8 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                   onDrop={(ev) => be.isDirLike(e) && !selected && drop(ev, p.source, e.locator)}
                   className={`absolute inset-x-0 flex cursor-default items-center gap-3 px-3 text-sm select-none ${selected ? "bg-selection" : "hover:bg-hover"} ${cursor ? "outline outline-1 -outline-offset-1 outline-line-strong" : ""} ${e.flags.notTransferable ? "text-ink-3" : "text-ink"}`}
                 >
-                  {fetching ? <ArrowDownToLine size={15} className="qd-fetch-icon shrink-0 text-info" aria-hidden /> : icon(e)}
-                  {fetching && <span className="qd-fetch-bar" aria-hidden />}
+                  {fetching ? <ArrowDownToLine size={15} className="fd-fetch-icon shrink-0 text-info" aria-hidden /> : icon(e)}
+                  {fetching && <span className="fd-fetch-bar" aria-hidden />}
                   {renaming ? (
                     <NameField side={side} initial={e.name} />
                   ) : (

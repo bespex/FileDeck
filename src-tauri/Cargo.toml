@@ -1,6 +1,6 @@
 [package]
-name = "quaideck"
-description = "QuaiDeck – local folders, SSH servers and Proton Drive in one calm file browser · be spex"
+name = "filedeck"
+description = "FileDeck – local folders, SSH servers and Proton Drive in one calm file browser · be spex"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -8,18 +8,18 @@ license.workspace = true
 publish = false
 
 [lib]
-name = "quaideck_lib"
+name = "filedeck_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "quaideck"
+name = "filedeck"
 path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-quaideck-core.workspace = true
+filedeck-core.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tokio.workspace = true

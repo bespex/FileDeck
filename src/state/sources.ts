@@ -1,5 +1,5 @@
-// The Quai's sources with what is known about each: reachable at start (D10), the provider's status,
-// Proton's sign-in. Recent folders per source for dropping on the Quai (D4).
+// The source bar's sources with what is known about each: reachable at start (D10), the provider's status,
+// Proton's sign-in. Recent folders per source for dropping in the source bar (D4).
 
 import * as be from "../backend";
 import type { Reach, SourceInfo, SourceStatus } from "../backend";
@@ -18,7 +18,7 @@ export const sourcesStore = store<SourcesState>({ list: [], reach: {}, status: {
 
 export const sourceById = (id: string) => sourcesStore.get().list.find((s) => s.id === id);
 
-/** The dot of a source on the Quai: what it means (docs/gestaltung.md, rule 2). */
+/** The dot of a source in the source bar: what it means (docs/gestaltung.md, rule 2). */
 export type Dot = "ok" | "busy" | "needs" | "error" | "off" | "unknown";
 
 export function dotOf(s: SourceInfo, state: SourcesState): Dot {
@@ -62,7 +62,7 @@ export async function startSources() {
   void be.onReach(({ id, reach }) => sourcesStore.set((s) => ({ ...s, reach: { ...s.reach, [id]: reach } })));
   void be.onSourceStatus(({ id, status }) => sourcesStore.set((s) => ({ ...s, status: { ...s.status, [id]: status } })));
   void be.checkReachability().catch(() => {});
-  // rclone remotes: one look each, so an expired sign-in shows on the Quai at once
+  // rclone remotes: one look each, so an expired sign-in shows in the source bar at once
   for (const s of list.filter((s) => s.origin.type === "rclone")) void be.connectSource(s.id).catch(() => {});
   if (list.some((s) => s.origin.type === "cloud")) {
     void be

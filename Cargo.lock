@@ -1341,6 +1341,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "filedeck"
+version = "0.1.0"
+dependencies = [
+ "filedeck-core",
+ "futures",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml 0.8.23",
+ "tracing",
+]
+
+[[package]]
+name = "filedeck-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "data-encoding",
+ "filedeck-core",
+ "futures",
+ "glob",
+ "hmac",
+ "libc",
+ "notify",
+ "russh",
+ "russh-sftp",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml 0.8.23",
+ "tracing",
+ "trash",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3470,56 +3520,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "quaideck"
-version = "0.1.0"
-dependencies = [
- "futures",
- "quaideck-core",
- "secrecy",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml 0.8.23",
- "tracing",
-]
-
-[[package]]
-name = "quaideck-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "data-encoding",
- "futures",
- "glob",
- "hmac",
- "libc",
- "notify",
- "quaideck-core",
- "russh",
- "russh-sftp",
- "secrecy",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "toml 0.8.23",
- "tracing",
- "trash",
- "uuid",
- "zeroize",
 ]
 
 [[package]]

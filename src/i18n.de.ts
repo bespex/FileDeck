@@ -12,15 +12,15 @@ export const nouns: Record<string, [string, string]> = {
 
 export const de: Record<string, string> = {
   // Zones
-  Quai: "Quai",
+  Sources: "Quellen",
   Deck: "Deck",
   Transfers: "Transfers",
   Local: "Lokal",
   "Servers (SSH)": "Server (SSH)",
   Cloud: "Cloud",
   "Connect source": "Quelle anbinden",
-  "Open a source on the Quai to see its files here.": "Öffne eine Quelle im Quai, um ihre Dateien hier zu sehen.",
-  "Sources appear here once QuaiDeck has looked for them.": "Hier erscheinen die Quellen, sobald QuaiDeck nach ihnen gesucht hat.",
+  "Open a source in the source bar to see its files here.": "Öffne eine Quelle in der Quellenleiste, um ihre Dateien hier zu sehen.",
+  "Sources appear here once FileDeck has looked for them.": "Hier erscheinen die Quellen, sobald FileDeck nach ihnen gesucht hat.",
   "No transfers": "Keine Transfers",
   "Drag files onto another pane or onto a source to copy them.":
     "Zieh Dateien auf das andere Pane oder auf eine Quelle, um sie zu kopieren.",
@@ -51,8 +51,8 @@ export const de: Record<string, string> = {
   "This server does not answer like a shell. Switch off “Allow shell commands” for it.":
     "Dieser Server antwortet nicht wie eine Shell. Schalte „Shell-Befehle erlauben“ für ihn aus.",
   "The server could not run the command. Details: {detail}": "Der Server konnte den Befehl nicht ausführen. Einzelheiten: {detail}",
-  "QuaiDeck does not run ProxyCommand. Use ProxyJump for “{host}” instead.":
-    "QuaiDeck führt kein ProxyCommand aus. Nutze für „{host}“ stattdessen ProxyJump.",
+  "FileDeck does not run ProxyCommand. Use ProxyJump for “{host}” instead.":
+    "FileDeck führt kein ProxyCommand aus. Nutze für „{host}“ stattdessen ProxyJump.",
   "{host} does not answer. Check the network, a VPN or a firewall.":
     "{host} antwortet nicht. Prüfe Netzwerk, VPN oder Firewall.",
   "{host} cannot be reached. Check the network, a VPN or a firewall.":
@@ -65,40 +65,40 @@ export const de: Record<string, string> = {
   "No SSH server answers on {host}, port {port}.": "Auf {host}, Port {port}, antwortet kein SSH-Server.",
   "The server's key has changed. This can be an attack. If the server was set up again, remove the old key with “ssh-keygen -R {host}” (known_hosts line {line}).":
     "Der Schlüssel des Servers hat sich geändert. Das kann ein Angriff sein. Wurde der Server neu aufgesetzt, entferne den alten Schlüssel mit „ssh-keygen -R {host}“ (known_hosts, Zeile {line}).",
-  "The server's key is marked as revoked in known_hosts. QuaiDeck does not connect.":
-    "Der Schlüssel des Servers ist in known_hosts als widerrufen markiert. QuaiDeck verbindet nicht.",
+  "The server's key is marked as revoked in known_hosts. FileDeck does not connect.":
+    "Der Schlüssel des Servers ist in known_hosts als widerrufen markiert. FileDeck verbindet nicht.",
   "{host} accepted none of your keys and no password. It offers: {methods}.":
     "{host} hat keinen deiner Schlüssel und kein Passwort angenommen. Angeboten wird: {methods}.",
-  "QuaiDeck needs the OpenSSH client (“ssh”) to read your SSH configuration.":
-    "QuaiDeck braucht den OpenSSH-Client („ssh“), um deine SSH-Konfiguration zu lesen.",
+  "FileDeck needs the OpenSSH client (“ssh”) to read your SSH configuration.":
+    "FileDeck braucht den OpenSSH-Client („ssh“), um deine SSH-Konfiguration zu lesen.",
   "Your SSH configuration has an error. Run “ssh -G {host}” in a terminal to see it.":
     "Deine SSH-Konfiguration enthält einen Fehler. „ssh -G {host}“ im Terminal zeigt ihn.",
 
   // M3: discovery, diagnosis, keys, sources.toml, writing ~/.ssh/config
-  "“{path}” has an error and is not changed by QuaiDeck until it is fixed.":
-    "„{path}“ enthält einen Fehler und wird von QuaiDeck nicht verändert, bis er behoben ist.",
+  "“{path}” has an error and is not changed by FileDeck until it is fixed.":
+    "„{path}“ enthält einen Fehler und wird von FileDeck nicht verändert, bis er behoben ist.",
   "“{value}” cannot be used here: no spaces, quotes or “#”.": "„{value}“ geht hier nicht: keine Leerzeichen, Anführungszeichen oder „#“.",
   "A name for a server must not contain “*”, “?” or “!”.": "Der Name eines Servers darf kein „*“, „?“ oder „!“ enthalten.",
   "~/.ssh/config already has a host “{name}”. Choose another name.": "In ~/.ssh/config gibt es schon einen Host „{name}“. Wähle einen anderen Namen.",
   "OpenSSH does not read the new entry as intended. ~/.ssh/config is unchanged.":
     "OpenSSH liest den neuen Eintrag nicht wie gedacht. ~/.ssh/config ist unverändert.",
-  "The server's key was not confirmed. QuaiDeck does not connect without it.":
-    "Der Schlüssel des Servers wurde nicht bestätigt. Ohne Bestätigung verbindet QuaiDeck nicht.",
+  "The server's key was not confirmed. FileDeck does not connect without it.":
+    "Der Schlüssel des Servers wurde nicht bestätigt. Ohne Bestätigung verbindet FileDeck nicht.",
   "Something answers on this port, but it is not an SSH server (it said {answer}). Check the port.":
     "Auf diesem Port antwortet etwas, aber kein SSH-Server (Antwort: {answer}). Prüfe den Port.",
   "You can read “{path}” but not write there.": "Du kannst „{path}“ lesen, aber dort nicht schreiben.",
   "This server runs no shell commands (SFTP only). Leave “Allow shell commands” off.":
     "Dieser Server führt keine Shell-Befehle aus (nur SFTP). Lass „Shell-Befehle erlauben“ aus.",
-  "No ssh-agent answers. Keys with a passphrase then need it at every start of QuaiDeck.":
-    "Kein ssh-agent antwortet. Schlüssel mit Passphrase brauchen sie dann bei jedem Start von QuaiDeck.",
+  "No ssh-agent answers. Keys with a passphrase then need it at every start of FileDeck.":
+    "Kein ssh-agent antwortet. Schlüssel mit Passphrase brauchen sie dann bei jedem Start von FileDeck.",
   "“{path}” can be read by others; OpenSSH refuses such keys. Fix it with “chmod 600 {path}”.":
     "„{path}“ ist für andere lesbar; OpenSSH lehnt solche Schlüssel ab. Behebe es mit „chmod 600 {path}“.",
-  "Your key is locked. Unlock it once with “ssh-add {path}”, or QuaiDeck asks for its passphrase.":
-    "Dein Schlüssel ist gesperrt. Entsperre ihn einmal mit „ssh-add {path}“, sonst fragt QuaiDeck nach der Passphrase.",
-  "No key for {host}: QuaiDeck will ask for the password. A key is more convenient and safer.":
-    "Kein Schlüssel für {host}: QuaiDeck fragt nach dem Passwort. Ein Schlüssel ist bequemer und sicherer.",
-  "This source comes from your system. QuaiDeck can hide it, but not remove it.":
-    "Diese Quelle kommt aus deinem System. QuaiDeck kann sie ausblenden, aber nicht entfernen.",
+  "Your key is locked. Unlock it once with “ssh-add {path}”, or FileDeck asks for its passphrase.":
+    "Dein Schlüssel ist gesperrt. Entsperre ihn einmal mit „ssh-add {path}“, sonst fragt FileDeck nach der Passphrase.",
+  "No key for {host}: FileDeck will ask for the password. A key is more convenient and safer.":
+    "Kein Schlüssel für {host}: FileDeck fragt nach dem Passwort. Ein Schlüssel ist bequemer und sicherer.",
+  "This source comes from your system. FileDeck can hide it, but not remove it.":
+    "Diese Quelle kommt aus deinem System. FileDeck kann sie ausblenden, aber nicht entfernen.",
 
   // M4: Proton Drive
   "Proton Drive is not signed in. Sign in to continue.": "Proton Drive ist nicht angemeldet. Melde dich an, um weiterzumachen.",
@@ -112,7 +112,7 @@ export const de: Record<string, string> = {
   "Proton Drive delivered no file for “{name}”.": "Proton Drive hat für „{name}“ keine Datei geliefert.",
 
   // M5: transfers
-  "This source is not on the Quai any more.": "Diese Quelle ist nicht mehr im Quai.",
+  "This source is not in the source bar any more.": "Diese Quelle ist nicht mehr in der Quellenleiste.",
   "This server is not in ~/.ssh/config any more.": "Dieser Server steht nicht mehr in ~/.ssh/config.",
   "{failed} of {total} items failed. Retry repeats only those.": "{failed} von {total} Einträgen sind fehlgeschlagen. „Erneut versuchen“ wiederholt nur diese.",
   "A folder cannot be copied or moved into itself.": "Ein Ordner lässt sich nicht in sich selbst kopieren oder verschieben.",
@@ -153,7 +153,7 @@ export const de: Record<string, string> = {
   "Fewer details": "Weniger Einzelheiten",
   "Try again": "Erneut versuchen",
   "Sign in to Proton Drive": "Bei Proton Drive anmelden",
-  "The browser opens for the sign-in. QuaiDeck waits until it is done.": "Der Browser öffnet sich zur Anmeldung. QuaiDeck wartet, bis sie abgeschlossen ist.",
+  "The browser opens for the sign-in. FileDeck waits until it is done.": "Der Browser öffnet sich zur Anmeldung. FileDeck wartet, bis sie abgeschlossen ist.",
   "Connecting to {name} …": "Verbinde mit {name} …",
   "Loading {path} …": "Lade {path} …",
   Cancel: "Abbrechen",
@@ -161,7 +161,7 @@ export const de: Record<string, string> = {
   "This folder is empty.": "Dieser Ordner ist leer.",
   "(name not readable)": "(Name nicht lesbar)",
 
-  // M6: Quai
+  // M6: source bar
   Ready: "Bereit",
   "Connecting …": "Verbinde …",
   "Needs you: sign in or confirm": "Braucht dich: anmelden oder bestätigen",
@@ -222,9 +222,9 @@ export const de: Record<string, string> = {
   "Show the folders in between": "Ordner dazwischen zeigen",
   "Open on the right": "Rechts öffnen",
   "Left click": "Linksklick",
-  "Several files here have this name: QuaiDeck cannot tell them apart and leaves them alone.": "Hier haben mehrere Dateien diesen Namen: QuaiDeck kann sie nicht unterscheiden und lässt sie unberührt.",
+  "Several files here have this name: FileDeck cannot tell them apart and leaves them alone.": "Hier haben mehrere Dateien diesen Namen: FileDeck kann sie nicht unterscheiden und lässt sie unberührt.",
   "A document of the cloud service: open it in the browser; it is not copied.": "Ein Dokument des Cloud-Dienstes: im Browser öffnen; es wird nicht kopiert.",
-  "Several files here are called “{name}”, which Google Drive allows. QuaiDeck cannot tell them apart: rename them in Google Drive, or merge them with: rclone dedupe {folder}": "Hier heißen mehrere Dateien „{name}“, was Google Drive erlaubt. QuaiDeck kann sie nicht unterscheiden: benenne sie in Google Drive um oder führe sie zusammen mit: rclone dedupe {folder}",
+  "Several files here are called “{name}”, which Google Drive allows. FileDeck cannot tell them apart: rename them in Google Drive, or merge them with: rclone dedupe {folder}": "Hier heißen mehrere Dateien „{name}“, was Google Drive erlaubt. FileDeck kann sie nicht unterscheiden: benenne sie in Google Drive um oder führe sie zusammen mit: rclone dedupe {folder}",
   "Middle click": "Mittelklick",
   Hide: "Ausblenden",
   "Allow shell commands": "Shell-Befehle erlauben",
@@ -268,11 +268,11 @@ export const de: Record<string, string> = {
   "Sign in to {who}": "Anmelden bei {who}",
   "That was not right. Please try again.": "Das war nicht richtig. Bitte noch einmal.",
   "Codes are not kept.": "Codes werden nicht gemerkt.",
-  "QuaiDeck keeps it in memory until it ends, never on disk.": "QuaiDeck behält es bis zum Beenden im Arbeitsspeicher, nie auf der Platte.",
+  "FileDeck keeps it in memory until it ends, never on disk.": "FileDeck behält es bis zum Beenden im Arbeitsspeicher, nie auf der Platte.",
   "Sign in": "Anmelden",
   "Trust {host}?": "{host} vertrauen?",
-  "QuaiDeck connects to this server for the first time. Compare the key with the one the server's admin gives you.":
-    "QuaiDeck verbindet sich zum ersten Mal mit diesem Server. Vergleiche den Schlüssel mit dem, den dir der Admin des Servers nennt.",
+  "FileDeck connects to this server for the first time. Compare the key with the one the server's admin gives you.":
+    "FileDeck verbindet sich zum ersten Mal mit diesem Server. Vergleiche den Schlüssel mit dem, den dir der Admin des Servers nennt.",
   "Trusting writes the key into known_hosts, as ssh does.": "Vertrauen trägt den Schlüssel in known_hosts ein, wie ssh es tut.",
   "Trust and connect": "Vertrauen und verbinden",
   "Delete {what} for good?": "{what} endgültig löschen?",

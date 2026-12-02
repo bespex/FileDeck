@@ -21,7 +21,7 @@ function Frame({ title, children, onClose, wide }: { title: string; children: Re
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-40 flex items-start justify-center bg-black/25 pt-[12vh]" onMouseDown={onClose}>
       <div
         ref={ref}
-        className={`${wide ? "w-[520px]" : "w-[420px]"} max-w-[calc(100%-2rem)] rounded-sx-l border border-overlay-line bg-overlay p-4 qd-float`}
+        className={`${wide ? "w-[520px]" : "w-[420px]"} max-w-[calc(100%-2rem)] rounded-sx-l border border-overlay-line bg-overlay p-4 fd-float`}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           const el = e.target as HTMLElement;
@@ -156,7 +156,7 @@ function SecretDialog({ ask }: { ask: AskRequest }) {
           </label>
         ))}
         <p className="mb-3 text-xs text-ink-3">
-          {q.kind === "keyboardInteractive" ? t("Codes are not kept.") : t("QuaiDeck keeps it in memory until it ends, never on disk.")}
+          {q.kind === "keyboardInteractive" ? t("Codes are not kept.") : t("FileDeck keeps it in memory until it ends, never on disk.")}
         </p>
         <div className="flex justify-end gap-2">
           <button type="button" className={button} onClick={() => reply(ask.id, { kind: "cancel" })}>
@@ -175,7 +175,7 @@ function HostKeyDialog({ ask }: { ask: AskRequest & { question: { kind: "hostKey
   const q = ask.question;
   return (
     <Frame title={t("Trust {host}?", { host: q.port === 22 ? q.host : `${q.host}:${q.port}` })} onClose={() => reply(ask.id, { kind: "no" })} wide>
-      <p className="text-sm text-ink-2">{t("QuaiDeck connects to this server for the first time. Compare the key with the one the server's admin gives you.")}</p>
+      <p className="text-sm text-ink-2">{t("FileDeck connects to this server for the first time. Compare the key with the one the server's admin gives you.")}</p>
       <p className="mt-3 text-xs text-ink-3">{q.algorithm}</p>
       <p className="font-mono text-sm break-all text-ink select-all">{q.fingerprint}</p>
       <p className="mt-3 text-xs text-ink-3">{t("Trusting writes the key into known_hosts, as ssh does.")}</p>
@@ -503,7 +503,7 @@ export function DragLabel() {
   }, [shown]);
   if (!d) return null;
   return (
-    <div style={{ left: d.x + 14, top: d.y + 14 }} className="pointer-events-none fixed z-50 rounded-sx-m bg-overlay px-2 py-1 text-xs whitespace-nowrap text-ink qd-float">
+    <div style={{ left: d.x + 14, top: d.y + 14 }} className="pointer-events-none fixed z-50 rounded-sx-m bg-overlay px-2 py-1 text-xs whitespace-nowrap text-ink fd-float">
       {t(d.move ? "Move to {target}" : "Copy to {target}", { target: d.target })}
     </div>
   );

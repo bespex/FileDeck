@@ -63,7 +63,7 @@ export const setDragging = (m: Moving | null) => {
   dragging = m;
 };
 
-/** Shows where a drop goes. Answers that arrive late (the Quai looks the folder up) are dropped:
+/** Shows where a drop goes. Answers that arrive late (the source bar looks the folder up) are dropped:
  *  `seq` is the number `dragSeq()` gave when the lookup began. */
 let lastSeq = 0;
 export const dragSeq = () => ++lastSeq;
@@ -72,4 +72,4 @@ export function showDragLabel(target: string, move: boolean, x: number, y: numbe
   uiStore.set((u) => ({ ...u, dragLabel: { target, move, x, y } }));
 }
 
-export const DRAG_TYPE = "application/x-quaideck";
+export const DRAG_TYPE = "application/x-filedeck";

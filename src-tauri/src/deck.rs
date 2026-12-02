@@ -3,13 +3,13 @@
 //! reaches the window as event `source_status`.
 
 use crate::App;
-use quaideck_core::ask::Resolution;
-use quaideck_core::open::{OPENED, ProviderSource};
-use quaideck_core::opened::OpenedFile;
-use quaideck_core::provider::{Capabilities, StorageProvider};
-use quaideck_core::stats::DirStats;
-use quaideck_core::transfer::{Endpoint, JobInfo, JobKind, JobRequest};
-use quaideck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, SourceId, no_progress};
+use filedeck_core::ask::Resolution;
+use filedeck_core::open::{OPENED, ProviderSource};
+use filedeck_core::opened::OpenedFile;
+use filedeck_core::provider::{Capabilities, StorageProvider};
+use filedeck_core::stats::DirStats;
+use filedeck_core::transfer::{Endpoint, JobInfo, JobKind, JobRequest};
+use filedeck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, SourceId, no_progress};
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
@@ -170,13 +170,13 @@ pub async fn open_in_file_manager(app: State<'_, App>, handle: AppHandle, id: So
 }
 
 /// "Terminal here": a terminal window with a shell in `dir` (over ssh for a server). The terminal is
-/// the one from the settings, else found (quaideck_core::terminal).
+/// the one from the settings, else found (filedeck_core::terminal).
 #[tauri::command]
 pub async fn open_terminal(app: State<'_, App>, handle: AppHandle, id: SourceId, dir: Locator) -> Result<(), Error> {
     let shell = provider(&app, &handle, &id).await?.shell_at(&dir).ok_or_else(|| Error::unsupported("a terminal for this source"))?;
     let choice = app.config.all().get("terminal").and_then(|v| v.as_str()).map(str::to_owned);
     // Looking through PATH and starting a process: off the async threads
-    tauri::async_runtime::spawn_blocking(move || quaideck_core::terminal::launch(choice.as_deref(), &shell))
+    tauri::async_runtime::spawn_blocking(move || filedeck_core::terminal::launch(choice.as_deref(), &shell))
         .await
         .map_err(|e| Error::new(ErrorKind::Io, e.to_string()))?
 }
@@ -195,7 +195,7 @@ pub async fn dir_stats(
     let p = provider(&app, &handle, &id).await?;
     let token = CancellationToken::new();
     app.stats.lock().unwrap_or_else(|e| e.into_inner()).insert(job, token.clone());
-    let result = quaideck_core::stats::scan(&*p, &dir, |s| drop(progress.send(s.clone())), token).await;
+    let result = filedeck_core::stats::scan(&*p, &dir, |s| drop(progress.send(s.clone())), token).await;
     app.stats.lock().unwrap_or_else(|e| e.into_inner()).remove(&job);
     result
 }
@@ -227,7 +227,7 @@ pub async fn upload_opened(app: State<'_, App>, handle: AppHandle, key: String) 
     let p2 = p.clone();
     tauri::async_runtime::spawn(async move {
         let info = engine.wait(id).await;
-        if matches!(info.state, quaideck_core::transfer::JobState::Done) {
+        if matches!(info.state, filedeck_core::transfer::JobState::Done) {
             opened.settle(&key, p2.stat(&f.locator).await.ok().and_then(|e| e.modified));
         }
     });

@@ -1,4 +1,4 @@
-// A tiny store: a value, subscribers, and a hook that draws again on change. Enough for QuaiDeck's
+// A tiny store: a value, subscribers, and a hook that draws again on change. Enough for FileDeck's
 // few shared states (sources, panes, transfers, questions); no library needed.
 
 import { useSyncExternalStore } from "react";

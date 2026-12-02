@@ -1,25 +1,25 @@
-//! The Tauri side of QuaiDeck: thin, it only translates between the window and `quaideck-core`
+//! The Tauri side of FileDeck: thin, it only translates between the window and `filedeck-core`
 //! (docs/architektur.md, section 7).
 
 mod deck;
 mod settings;
 
-use quaideck_core::ask::{Answer, AskHub, Resolution};
-use quaideck_core::config::{Override, OwnServer};
-use quaideck_core::discovery::ssh_config::{self, BlockPreview, HostBlock};
-use quaideck_core::discovery::ssh_input::{self, ParsedInput};
-use quaideck_core::open::Providers;
-use quaideck_core::opened::Opened;
-use quaideck_core::paths::Paths;
-use quaideck_core::provider::StorageProvider;
-use quaideck_core::provider::proton::ProtonProvider;
-use quaideck_core::provider::sftp::diagnose::{self, DiagnoseOptions, StepReport};
-use quaideck_core::provider::sftp::keys::{self, KeyReport};
-use quaideck_core::provider::sftp::{SshTarget, TargetSpec};
-use quaideck_core::secrets::SecretCache;
-use quaideck_core::sources::{Registry, SourceInfo};
-use quaideck_core::transfer::{Engine, Event};
-use quaideck_core::{Error, ErrorKind, SourceId, SourceStatus};
+use filedeck_core::ask::{Answer, AskHub, Resolution};
+use filedeck_core::config::{Override, OwnServer};
+use filedeck_core::discovery::ssh_config::{self, BlockPreview, HostBlock};
+use filedeck_core::discovery::ssh_input::{self, ParsedInput};
+use filedeck_core::open::Providers;
+use filedeck_core::opened::Opened;
+use filedeck_core::paths::Paths;
+use filedeck_core::provider::StorageProvider;
+use filedeck_core::provider::proton::ProtonProvider;
+use filedeck_core::provider::sftp::diagnose::{self, DiagnoseOptions, StepReport};
+use filedeck_core::provider::sftp::keys::{self, KeyReport};
+use filedeck_core::provider::sftp::{SshTarget, TargetSpec};
+use filedeck_core::secrets::SecretCache;
+use filedeck_core::sources::{Registry, SourceInfo};
+use filedeck_core::transfer::{Engine, Event};
+use filedeck_core::{Error, ErrorKind, SourceId, SourceStatus};
 use secrecy::SecretString;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -108,7 +108,7 @@ fn sources(app: State<'_, App>) -> Vec<SourceInfo> {
     app.sources.list()
 }
 
-/// The user saw these sources; without ids: took over the whole Quai (welcome window).
+/// The user saw these sources; without ids: took over the whole source list (welcome window).
 #[tauri::command]
 fn mark_seen(app: State<'_, App>, ids: Option<Vec<SourceId>>) -> Result<(), Error> {
     app.sources.mark_seen(ids.as_deref())
@@ -176,7 +176,7 @@ fn parse_connection_input(app: State<'_, App>, text: String) -> Option<ParsedInp
     ssh_input::parse(&text, &configured)
 }
 
-/// What to diagnose: a source on the Quai, or what was typed into the assistant.
+/// What to diagnose: a source in the source bar, or what was typed into the assistant.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum DiagnoseTarget {
@@ -388,7 +388,7 @@ pub fn run() {
             deck::clear_jobs
         ])
         .build(tauri::generate_context!())
-        .expect("error while building QuaiDeck")
+        .expect("error while building FileDeck")
         .run(|handle, event| {
             // Copies of opened remote files go, unless they hold a change not uploaded (D16)
             if let tauri::RunEvent::Exit = event {
