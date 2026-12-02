@@ -282,4 +282,9 @@ export const de: Record<string, string> = {
   Copy: "Kopieren",
   "start folder": "Startordner",
   "Downloading to open …": "Wird zum Öffnen geladen …",
+  "Downloading {name} …": "Lade {name} herunter …",
+  "Opening {name} …": "Öffne {name} …",
+  "{done} of {total}": "{done} von {total}",
+  "{s} s": "{s} s",
+  "Still waiting for the server. Cloud services sometimes slow requests down.": "Der Server antwortet noch nicht. Cloud-Dienste bremsen Anfragen manchmal.",
 };

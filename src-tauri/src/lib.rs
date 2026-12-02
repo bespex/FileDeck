@@ -45,6 +45,8 @@ pub(crate) struct App {
     watched: std::sync::Mutex<std::collections::HashSet<SourceId>>,
     /// Running folder statistics by the window's number for them, to stop them.
     stats: std::sync::Mutex<std::collections::HashMap<u64, CancellationToken>>,
+    /// Running downloads for "open with" by the window's number for them, to stop them.
+    fetches: std::sync::Mutex<std::collections::HashMap<u64, CancellationToken>>,
 }
 
 #[tauri::command]
@@ -340,6 +342,7 @@ pub fn run() {
                 opened,
                 watched: std::sync::Mutex::new(std::collections::HashSet::new()),
                 stats: std::sync::Mutex::new(std::collections::HashMap::new()),
+                fetches: std::sync::Mutex::new(std::collections::HashMap::new()),
             });
             Ok(())
         })
@@ -375,6 +378,7 @@ pub fn run() {
             deck::open_terminal,
             deck::dir_stats,
             deck::dir_stats_cancel,
+            deck::open_entry_cancel,
             deck::rename_entry,
             deck::delete_entries,
             deck::open_entry,

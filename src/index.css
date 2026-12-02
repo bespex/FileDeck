@@ -187,6 +187,13 @@
     transform: translateX(290%);
   }
 }
+/* The size is known: the light becomes a bar that grows with the copy, instead of running back and forth */
+.fd-fetch-bar--known::after {
+  width: var(--fd-progress);
+  background: var(--color-info);
+  animation: none;
+  transition: width 0.15s linear;
+}
 @media (prefers-reduced-motion: reduce) {
   .fd-fetch-icon,
   .fd-fetch-bar::after {

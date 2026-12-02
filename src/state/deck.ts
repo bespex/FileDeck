@@ -19,6 +19,9 @@ export interface Pane {
   loading: boolean;
   /** Loading takes longer than two seconds: say so. */
   slow: boolean;
+  /** Entries that arrived so far and when loading began (ms), for the note of a slow folder. */
+  loaded: number;
+  since: number;
   error: CoreError | null;
   /** Locators of the selected entries. */
   selected: string[];
@@ -46,6 +49,8 @@ const emptyPane = (): Pane => ({
   entries: [],
   loading: false,
   slow: false,
+  loaded: 0,
+  since: 0,
   error: null,
   selected: [],
   cursor: 0,
@@ -115,7 +120,7 @@ const tokens: [number, number] = [0, 0];
 export async function load(side: Side, source: string, dir: string, keepSelection = false) {
   const token = ++tokens[side];
   const same = pane(side).source === source && pane(side).dir === dir;
-  patch(side, { source, dir, loading: true, slow: false, error: null, editing: null, ...(same ? {} : { selected: [], cursor: 0, anchor: null }) });
+  patch(side, { source, dir, loading: true, slow: false, loaded: 0, since: Date.now(), error: null, editing: null, ...(same ? {} : { selected: [], cursor: 0, anchor: null }) });
   const slow = setTimeout(() => token === tokens[side] && patch(side, { slow: true }), 2000);
   let first = true;
   let shown = 0;
@@ -129,7 +134,7 @@ export async function load(side: Side, source: string, dir: string, keepSelectio
       const now = performance.now();
       if (!first && now - shown < 150) return;
       shown = now;
-      patch(side, { entries: first ? [...batch] : [...collected] });
+      patch(side, { entries: first ? [...batch] : [...collected], loaded: collected.length });
       first = false;
     });
     if (token !== tokens[side]) return;
@@ -197,25 +202,60 @@ export function up(side: Side) {
   }
 }
 
+/** A remote file FileDeck is fetching to work with it, and how far that is. */
+export interface Fetching {
+  side: Side;
+  name: string;
+  /** "launching": the copy is there, the application is starting (it needs a moment to show up). */
+  phase: "downloading" | "launching";
+  done: number;
+  total: number | null;
+  /** When it began (ms): the note under the path bar waits a moment before it appears. */
+  since: number;
+}
+
 /** Files FileDeck is fetching to work with them ("source|locator"): their row shows it. */
-export const busyStore = store<Record<string, "opening">>({});
+export const busyStore = store<Record<string, Fetching>>({});
 export const busyKey = (source: string, locator: string) => `${source}|${locator}`;
+const stoppers = new Map<string, () => void>();
+
+/** Stops the copy of a file for "open with"; nothing is opened then. */
+export const cancelOpen = (key: string) => stoppers.get(key)?.();
 
 /** Enter: a folder opens in the pane, a file in its default application. A remote file is
- *  downloaded first; its row shows that after a quarter second (local files open at once, no flicker). */
+ *  downloaded first; its row shows that after a quarter second (local files open at once, no flicker),
+ *  and the pane says how far it is and lets the user stop it. */
 export async function activate(side: Side, e: FileEntry) {
   if (be.isDirLike(e)) return navigate(side, e.locator);
   const p = pane(side);
   if (!p.source) return;
   const key = busyKey(p.source, e.locator);
   if (busyStore.get()[key]) return;
-  const show = setTimeout(() => busyStore.set((b) => ({ ...b, [key]: "opening" })), 250);
+  let state: Fetching = { side, name: e.name, phase: "downloading", done: 0, total: e.size, since: Date.now() };
+  let visible = false;
+  const publish = () => busyStore.set((b) => ({ ...b, [key]: { ...state } }));
+  const show = setTimeout(() => {
+    visible = true;
+    publish();
+  }, 250);
+  const { done, cancel } = be.openEntry(p.source, e.locator, (pr) => {
+    state = { ...state, done: pr.done, total: pr.total ?? state.total };
+    if (visible) publish();
+  });
+  stoppers.set(key, cancel);
   try {
-    await be.openEntry(p.source, e.locator);
+    const copied = await done;
+    if (copied && visible) {
+      // The application takes a moment to appear: keep saying that something is happening
+      state = { ...state, phase: "launching" };
+      publish();
+      await new Promise((r) => setTimeout(r, 1500));
+    }
   } catch (err) {
-    patch(side, { error: err as CoreError });
+    if ((err as CoreError).kind !== "cancelled") patch(side, { error: err as CoreError });
   } finally {
     clearTimeout(show);
+    stoppers.delete(key);
     busyStore.set((b) => {
       const { [key]: _, ...rest } = b;
       return rest;

@@ -54,12 +54,17 @@ Regeln sind Anregungen, keine Übernahme: FileDeck ist ein Werkzeug für Dateien
 6. **Ehrlich warten.** Jeder Ladezustand gehört zu einem Ort: ein dünner Balken unter der Pfadleiste
    des Panes, ein pulsierender Punkt an der Quelle. Es gibt nirgends einen globalen Spinner, und die
    alte Liste bleibt beim Nachladen stehen (abgeblendet), statt zu verschwinden. Dauert etwas länger als
-   etwa 2 s, kommt ein Satz dazu, was gerade passiert („Verbinde mit storage … (Port 23)“), und ein
-   Abbrechen.
+   etwa 2 s, kommt ein Satz dazu, was gerade passiert („Verbinde mit storage … (Port 23)“), mit der
+   Zahl der bisher gelesenen Einträge, der vergangenen Zeit und einem Abbrechen. Nach 10 s steht
+   zusätzlich, dass der Server langsam antwortet (Cloud-Dienste drosseln Anfragen), damit es nicht wie
+   ein Hänger der App aussieht. Die Zeilen darunter sind abgeblendet, dieser Hinweis nicht (D32).
    Holt FileDeck eine einzelne Datei, um mit ihr zu arbeiten (Öffnen mit, D16), zeigt ihre Zeile das:
    Das Symbol wird zu einem leise pulsierenden Pfeil nach unten, und unter der Zeile wandert ein feiner
-   Lichtstreifen in der Farbe für „läuft“. Erst nach 0,25 s, damit Lokales nicht flackert; bei
-   reduzierter Bewegung ein ruhender Streifen.
+   Lichtstreifen in der Farbe für „läuft“; ist die Größe bekannt, wächst stattdessen ein Balken mit dem
+   Fortschritt. Erst nach 0,25 s, damit Lokales nicht flackert; bei reduzierter Bewegung ein ruhender
+   Streifen. Dauert es länger als etwa eine Sekunde, steht unter der Pfadleiste „Lade … herunter ·
+   3,2 MB von 10 MB“ mit Abbrechen (D32). Danach heißt es 1,5 s „Öffne … “, weil das Programm einen
+   Moment braucht, bis es erscheint.
 7. **Fachsprache, wo es zählt.** Nur die Arbeitsfläche heißt „Deck“. Für Transfers,
    Fehler, Pfade und Rechte gelten die technischen Begriffe, und Fehlermeldungen nennen Ursache und
    nächsten Schritt („Server bietet nur Passwort-Anmeldung an. Schlüssel einrichten …“).

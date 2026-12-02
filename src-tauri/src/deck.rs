@@ -9,7 +9,7 @@ use filedeck_core::opened::OpenedFile;
 use filedeck_core::provider::{Capabilities, StorageProvider};
 use filedeck_core::stats::DirStats;
 use filedeck_core::transfer::{Endpoint, JobInfo, JobKind, JobRequest};
-use filedeck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, SourceId, no_progress};
+use filedeck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, Progress, SourceId};
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
@@ -125,10 +125,25 @@ pub async fn delete_entries(
     Ok(())
 }
 
+/// How far the copy of a remote file for "open with" is.
+#[derive(Clone, serde::Serialize)]
+pub struct FetchProgress {
+    done: u64,
+    total: Option<u64>,
+}
+
 /// Opens with the default application. A remote file is copied into the cache first and watched
-/// (D16); returns whether it was such a copy.
+/// (D16); returns whether it was such a copy. The copy reports through `progress` and stops with
+/// `open_entry_cancel`; `job` is the window's number for this run.
 #[tauri::command]
-pub async fn open_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at: Locator) -> Result<bool, Error> {
+pub async fn open_entry(
+    app: State<'_, App>,
+    handle: AppHandle,
+    id: SourceId,
+    at: Locator,
+    job: u64,
+    progress: Channel<FetchProgress>,
+) -> Result<bool, Error> {
     let p = provider(&app, &handle, &id).await?;
     let open = |path: &std::path::Path| {
         handle
@@ -142,7 +157,22 @@ pub async fn open_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at
     }
     let entry = p.stat(&at).await?;
     let local = app.opened.place(&id, &at, &entry.name)?;
-    p.download(&at, &local, no_progress(), CancellationToken::new()).await?;
+    let token = CancellationToken::new();
+    app.fetches.lock().unwrap_or_else(|e| e.into_inner()).insert(job, token.clone());
+    // A download reports after every chunk; the window needs a few updates a second, not thousands
+    let last = std::sync::Mutex::new(None::<std::time::Instant>);
+    let size = entry.size;
+    let report: Progress = Arc::new(move |done, total| {
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(120)) {
+            return;
+        }
+        *last = Some(std::time::Instant::now());
+        drop(progress.send(FetchProgress { done, total: total.or(size) }));
+    });
+    let got = p.download(&at, &local, report, token).await;
+    app.fetches.lock().unwrap_or_else(|e| e.into_inner()).remove(&job);
+    got?;
     let key = format!("{id}|{at}");
     app.opened.watch(OpenedFile {
         key,
@@ -155,6 +185,13 @@ pub async fn open_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at
     })?;
     open(&local)?;
     Ok(true)
+}
+
+#[tauri::command]
+pub fn open_entry_cancel(app: State<'_, App>, job: u64) {
+    if let Some(token) = app.fetches.lock().unwrap_or_else(|e| e.into_inner()).remove(&job) {
+        token.cancel();
+    }
 }
 
 /// Shows a folder in the system's file manager; for sources whose locators are local paths.

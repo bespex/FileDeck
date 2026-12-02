@@ -705,14 +705,41 @@ export async function deleteEntries(id: string, items: string[], mode: "trash" |
   }
 }
 
-/** Opens with the default application; true if a remote file was copied into the cache (D16). */
-export async function openEntry(id: string, at: string): Promise<boolean> {
-  if (inTauri) return invoke<boolean>("open_entry", { id, at });
-  if (id.startsWith("local:")) return false;
+/** How far the copy of a remote file for "open with" is; `total` is null when the source does not tell. */
+export interface FetchProgress {
+  done: number;
+  total: number | null;
+}
+
+let fetchJob = 0;
+
+/** Opens with the default application. `done` tells whether a remote file was copied into the cache
+ *  (D16); `cancel` stops the copy (the promise then fails with kind "cancelled"). */
+export function openEntry(id: string, at: string, onProgress: (p: FetchProgress) => void): { done: Promise<boolean>; cancel: () => void } {
+  const job = ++fetchJob;
+  if (inTauri) {
+    const done = import("@tauri-apps/api/core").then(({ Channel }) => {
+      const progress = new Channel<FetchProgress>();
+      progress.onmessage = onProgress;
+      return invoke<boolean>("open_entry", { id, at, job, progress });
+    });
+    return { done, cancel: () => void invoke("open_entry_cancel", { job }) };
+  }
+  if (id.startsWith("local:")) return { done: Promise.resolve(false), cancel: () => {} };
+  // The preview's download: twelve steps, so the waiting can be seen
+  let stopped = false;
   const name = at.slice(at.lastIndexOf("/") + 1);
-  await wait(1800); // the preview's download
-  setTimeout(() => mockEmit("opened_changed", { key: `${id}|${at}`, source: id, locator: at, name, local: `~/.cache/filedeck/open/${name}`, changed: true }), 2500);
-  return true;
+  const total = 8_400_000;
+  const done = (async () => {
+    for (let i = 1; i <= 12; i++) {
+      await wait(150);
+      if (stopped) throw mockError("cancelled", "cancelled");
+      onProgress({ done: Math.round((total * i) / 12), total });
+    }
+    setTimeout(() => mockEmit("opened_changed", { key: `${id}|${at}`, source: id, locator: at, name, local: `~/.cache/filedeck/open/${name}`, changed: true }), 2500);
+    return true;
+  })();
+  return { done, cancel: () => void (stopped = true) };
 }
 
 export const uploadOpened = (key: string): Promise<number> => {

@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownToLine, ChevronRight, File, FilePlus, Folder, FolderPlus, Link2, Lock, LockOpen, RotateCw } from "lucide-react";
 import * as be from "../backend";
 import type { CoreError, FileEntry } from "../backend";
 import { formatDate, formatSize, shortPath } from "../format";
-import { LOCALE, t } from "../i18n";
+import { LOCALE, plural, t } from "../i18n";
 import * as deck from "../state/deck";
 import { type Side, deckStore, sorted } from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
@@ -312,6 +312,63 @@ export function askTransfer(side: Side, move: boolean) {
   uiStore.set((u) => ({ ...u, confirmTransfer: { side, move, label } }));
 }
 
+/** Whole seconds since `since` (ms), counted up once a second. */
+function useSeconds(since: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return Math.max(0, Math.round((now - since) / 1000));
+}
+
+/** What a folder says that loads slowly: where, how many entries came so far, how long it takes. After
+ *  ten seconds it also says that the wait is the server's, so it does not look like a hang of the app. */
+function LoadNote({ text, since, loaded, onCancel }: { text: string; since: number; loaded: number; onCancel: () => void }) {
+  const secs = useSeconds(since);
+  const parts = [text, ...(loaded > 0 ? [plural(loaded, "item")] : []), t("{s} s", { s: secs })];
+  return (
+    <div role="status" className="sticky top-0 z-10 bg-panel px-3 py-2 text-xs text-ink-2">
+      <div className="flex items-center justify-between gap-3">
+        <span>{parts.join(" · ")}</span>
+        <button type="button" className="text-ink-3 hover:text-ink" onClick={onCancel}>
+          {t("Cancel")}
+        </button>
+      </div>
+      {secs >= 10 && <p className="mt-1 text-ink-3">{t("Still waiting for the server. Cloud services sometimes slow requests down.")}</p>}
+    </div>
+  );
+}
+
+/** The copy of a remote file for "open with": how far it is, and a way to stop it. Appears after a
+ *  second, so quick copies do not flash; the file's row shows the same from the first quarter second. */
+function FetchNote({ id, f }: { id: string; f: deck.Fetching }) {
+  const secs = useSeconds(f.since);
+  if (secs < 1) return null;
+  const known = f.total != null && f.total > 0;
+  const launching = f.phase === "launching";
+  const size = launching || f.done === 0 ? "" : known ? t("{done} of {total}", { done: formatSize(f.done), total: formatSize(f.total) }) : formatSize(f.done);
+  return (
+    <div role="status" className="sticky top-0 z-10 bg-panel px-3 py-2 text-xs text-ink-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate">{[launching ? t("Opening {name} …", { name: f.name }) : t("Downloading {name} …", { name: f.name }), size].filter(Boolean).join(" · ")}</span>
+        {!launching && (
+          <button type="button" className="shrink-0 text-ink-3 hover:text-ink" onClick={() => deck.cancelOpen(id)}>
+            {t("Cancel")}
+          </button>
+        )}
+      </div>
+      <div className="relative mt-1.5 h-0.5 overflow-hidden rounded bg-line">
+        {known && !launching ? (
+          <div className="h-full bg-info transition-[width] duration-150" style={{ width: `${Math.min(100, Math.round((f.done / f.total!) * 100))}%` }} />
+        ) : (
+          <span className="fd-fetch-bar" aria-hidden />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; extra?: React.ReactNode }) {
   const state = useStore(deckStore);
   const p = state.panes[side];
@@ -411,7 +468,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
             }));
           }
         }}
-        className={`relative min-h-0 flex-1 overflow-auto outline-none ${p.loading && p.entries.length ? "opacity-60" : ""}`}
+        className="relative min-h-0 flex-1 overflow-auto outline-none"
       >
         {!p.source && <p className="p-8 text-center text-sm text-ink-3">{t("Open a source in the source bar to see its files here.")}</p>}
         {p.source && p.error && (
@@ -454,18 +511,24 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
           </div>
         )}
         {p.source && !p.error && p.slow && (
-          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-panel px-3 py-2 text-xs text-ink-2">
-            <span>{status?.state === "connecting" ? t("Connecting to {name} …", { name: label }) : t("Loading {path} …", { path: shortPath(p.dir ?? "", 40) })}</span>
-            <button type="button" className="text-ink-3 hover:text-ink" onClick={() => deck.cancelLoad(side)}>
-              {t("Cancel")}
-            </button>
-          </div>
+          <LoadNote
+            text={status?.state === "connecting" ? t("Connecting to {name} …", { name: label }) : t("Loading {path} …", { path: shortPath(p.dir ?? "", 40) })}
+            since={p.since}
+            loaded={p.loaded}
+            onCancel={() => deck.cancelLoad(side)}
+          />
         )}
+        {Object.entries(busy)
+          .filter(([, f]) => f.side === side)
+          .map(([id, f]) => (
+            <FetchNote key={id} id={id} f={f} />
+          ))}
         {p.source && !p.error && !p.loading && list.length === 0 && !deck.isNewRow(p) && (
           <p className="p-8 text-center text-sm text-ink-3">{p.entries.length ? t("Only hidden files here.") : t("This folder is empty.")}</p>
         )}
+        {/* The rows are dimmed while the folder loads again; the notes above them are not, they explain the wait */}
         {list.length > 0 || deck.isNewRow(p) ? (
-          <div style={{ height: virtual.getTotalSize() }} className="relative">
+          <div style={{ height: virtual.getTotalSize() }} className={`relative ${p.loading && p.entries.length ? "opacity-60" : ""}`}>
             {virtual.getVirtualItems().map((v) => {
               const mkdirRow = deck.isNewRow(p);
               if (mkdirRow && v.index === 0) {
@@ -483,7 +546,9 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
               // tone says the rest) and only while this pane has the focus: calm on open and on click
               const cursor = focused && p.cursor === index && !selected;
               const renaming = p.editing?.kind === "rename" && p.editing.locator === e.locator;
-              const fetching = !!busy[deck.busyKey(p.source!, e.locator)];
+              const fetch = busy[deck.busyKey(p.source!, e.locator)];
+              const fetching = !!fetch;
+              const known = fetch?.phase === "downloading" && fetch.total ? Math.min(100, Math.round((fetch.done / fetch.total) * 100)) : null;
               return (
                 <div
                   key={e.locator}
@@ -492,7 +557,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                   draggable={!renaming}
                   style={{ top: v.start, height: ROW }}
                   aria-busy={fetching || undefined}
-                  title={fetching ? t("Downloading to open …") : rowDetails(e)}
+                  title={fetching ? (fetch.phase === "launching" ? t("Opening {name} …", { name: e.name }) : t("Downloading to open …")) : rowDetails(e)}
                   onClick={(ev) => deck.select(side, index, ev.shiftKey ? "range" : ev.ctrlKey || ev.metaKey ? "toggle" : "only")}
                   onDoubleClick={() => void deck.activate(side, e)}
                   onContextMenu={(ev) => {
@@ -516,7 +581,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                   className={`absolute inset-x-0 flex cursor-default items-center gap-3 px-3 text-sm select-none ${selected ? "bg-selection" : "hover:bg-hover"} ${cursor ? "outline outline-1 -outline-offset-1 outline-line-strong" : ""} ${e.flags.notTransferable ? "text-ink-3" : "text-ink"}`}
                 >
                   {fetching ? <ArrowDownToLine size={15} className="fd-fetch-icon shrink-0 text-info" aria-hidden /> : icon(e)}
-                  {fetching && <span className="fd-fetch-bar" aria-hidden />}
+                  {fetching && <span className={`fd-fetch-bar ${known != null ? "fd-fetch-bar--known" : ""}`} style={known != null ? ({ "--fd-progress": `${known}%` } as CSSProperties) : undefined} aria-hidden />}
                   {renaming ? (
                     <NameField side={side} initial={e.name} />
                   ) : (
