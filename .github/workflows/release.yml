@@ -94,11 +94,14 @@ jobs:
             cat <<'TEXT'
           ## Install (Ubuntu 24.04+, Linux Mint 22+, Debian 13+)
 
+          With the be spex APT repository (setup on https://bespex.run/apt/), updates come with `apt`:
+
           ```bash
-          sudo apt install ./filedeck_*_amd64.deb
+          sudo apt install filedeck
           ```
 
-          Or run the AppImage directly (`chmod +x FileDeck_*_amd64.AppImage`).
+          Or install the downloaded package with `sudo apt install ./filedeck_*_amd64.deb`, or run the
+          AppImage directly (`chmod +x FileDeck_*_amd64.AppImage`).
           Then start **FileDeck** from the application menu or with `filedeck`.
           Verify the downloads with `sha256sum -c SHA256SUMS`.
           TEXT
@@ -112,3 +115,18 @@ jobs:
           files: dist-release/*
           generate_release_notes: true
           body_path: release-body.md
+
+      # The APT repository (bespex/apt) rebuilds on a schedule, but GitHub runs scheduled workflows
+      # only every few hours: the release asks for a run at once. Needs the organisation secret
+      # APT_DISPATCH_TOKEN (fine-grained token for bespex/apt, Actions: read and write); without it
+      # the step is skipped and the schedule picks the release up later.
+      - name: Update the APT repository
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.APT_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No APT_DISPATCH_TOKEN: the APT repository's schedule picks the release up later."
+            exit 0
+          fi
+          gh workflow run publish.yml -R bespex/apt

@@ -78,3 +78,4 @@ Erkenntnisse beim Bauen, neueste oben. Eine Zeile je Eintrag.
 - rclone: `job/stop` antwortet, bevor der Job endet; die `.partial`-Datei ist erst danach weg. `Rcd::job` wartet nach dem Stopp bis zu 3 s auf `finished` (sonst wackelt der Vertragstest „left behind“).
 - D40: Eine gezogene Quelle trägt einen eigenen Typ (`SOURCE_DRAG_TYPE`), damit Panes sie nicht für Dateien halten; die Ablagezonen hängen an `sourceDragStore`, weil `dataTransfer` beim Überfahren nicht lesbar ist. WebKit fokussiert Knöpfe beim Klick nicht von selbst: die Quellenzeile ruft `focus()` selbst auf.
 - Mittelklick unter Linux fügt die Primary Selection ein und löst ein `paste`-Ereignis aus: Die Quellenleiste nimmt Einfügen nur an, wenn kurz vorher Strg+V oder Shift+Einfg gedrückt wurde.
+- Fenstersymbol: Tauri nimmt unter Linux das **erste** PNG aus `bundle.icon` als Fenster- und Taskleistensymbol. Steht dort 16×16, wird es hochskaliert und verpixelt; deshalb steht `256x256.png` vorn.
