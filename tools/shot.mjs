@@ -93,9 +93,18 @@ for (const step of steps.length ? steps : ["snap:page"]) {
   else if (kind === "type") await cmd("Input.insertText", { text: arg });
   else if (kind === "eval") console.log((await cmd("Runtime.evaluate", { expression: arg, returnByValue: true, awaitPromise: true })).result?.value);
   else if (kind === "wait") await sleep(Number(arg));
+  else if (kind === "lang") {
+    // "lang:en": navigator.language for the page (the preview picks its language from it); reloads
+    const { userAgent } = await cmd("Browser.getVersion");
+    await cmd("Network.setUserAgentOverride", { userAgent, acceptLanguage: arg });
+    await cmd("Runtime.evaluate", { expression: "localStorage.clear(); location.reload()" });
+    await sleep(1500);
+  }
   else if (kind === "size") {
-    const [width, height] = arg.split("x").map(Number);
-    await cmd("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    // "1200x760@2": a sharp picture for the website (twice the pixels)
+    const [dims, scale] = arg.split("@");
+    const [width, height] = dims.split("x").map(Number);
+    await cmd("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: Number(scale ?? 1), mobile: false });
     await sleep(500);
   }
   else console.error("unknown step:", step);

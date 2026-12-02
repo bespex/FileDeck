@@ -297,16 +297,37 @@ export interface HostBlock {
 // ---- The preview's world: sources and a file system in memory ----
 
 const HOME = "/home/kai";
+/** The preview's files speak the preview's language: German names in German, English ones otherwise
+ *  (the screenshots for the website are taken in English). */
+const MOCK_EN: Record<string, string> = {
+  Dokumente: "Documents", Bilder: "Pictures", "Viele Dateien": "Many files", "projekt.zip": "project.zip",
+  "Angebot 2026.pdf": "Offer 2026.pdf", "Notizen.md": "Notes.md", Verträge: "Contracts", "Miete.pdf": "Rent.pdf",
+  "Hafen.jpg": "Harbour.jpg", "Kai am Abend.jpg": "Quay at dusk.jpg", Urlaub: "Holiday", "Strand.jpg": "Beach.jpg",
+  "rechnung.pdf": "invoice.pdf", "Meine Ablage": "My Drive", "Lebenslauf.pdf": "CV.pdf", Fotos: "Photos",
+  "Leuchtturm.jpg": "Lighthouse.jpg", "Projektplan.gdoc": "Project plan.gdoc", "Steuer 2025": "Taxes 2025",
+  "Belege.zip": "Receipts.zip", "Notizen.protondoc": "Notes.protondoc", "Rechnung.pdf": "Invoice.pdf",
+  "fotos-november.tar": "photos-november.tar",
+};
+const mockEnglish = (() => {
+  try {
+    const saved = localStorage.getItem("filedeck.lang");
+    return saved ? saved === "en" : !navigator.language.toLowerCase().startsWith("de");
+  } catch {
+    return false;
+  }
+})();
+const N = (name: string) => (mockEnglish ? (MOCK_EN[name] ?? name) : name);
+const DOCS = `${HOME}/${N("Dokumente")}`;
 const now = new Date().toISOString();
 const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
 
 const MOCK_SOURCES: SourceInfo[] = [
   { id: "local:home", name: "Home", group: "local", origin: { type: "place", kind: "home", path: HOME }, hidden: false, autoHidden: false, new: false, start: null, shell: false },
   {
-    id: `local:${HOME}/Dokumente`,
-    name: "Dokumente",
+    id: `local:${DOCS}`,
+    name: N("Dokumente"),
     group: "local",
-    origin: { type: "place", kind: "userDir", path: `${HOME}/Dokumente` },
+    origin: { type: "place", kind: "userDir", path: DOCS },
     hidden: false,
     autoHidden: false,
     new: false,
@@ -352,7 +373,7 @@ const MOCK_SOURCES: SourceInfo[] = [
 
 const ROOTS: Record<string, string> = {
   "local:home": HOME,
-  [`local:${HOME}/Dokumente`]: `${HOME}/Dokumente`,
+  [`local:${DOCS}`]: DOCS,
   "ssh:hetzner-box": "/home",
   "ssh:build-01": "/root",
   "proton:default": "/my-files",
@@ -381,7 +402,8 @@ function tree(source: string, root: string, spec: Record<string, unknown>) {
   fs.set(source, map);
   const walk = (dir: string, node: Record<string, unknown>) => {
     const list: FileEntry[] = [];
-    for (const [name, value] of Object.entries(node)) {
+    for (const [raw, value] of Object.entries(node)) {
+      const name = N(raw);
       if (typeof value === "number") list.push(entry(source, dir, name, "file", value, ago(name.length % 40)));
       else {
         list.push(entry(source, dir, name, "dir", null, ago(name.length % 20)));
@@ -402,7 +424,7 @@ if (!inTauri) {
     ".bashrc": 3_771,
     "projekt.zip": 18_220_441,
   });
-  tree(`local:${HOME}/Dokumente`, `${HOME}/Dokumente`, { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } });
+  tree(`local:${DOCS}`, DOCS, { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } });
   tree("ssh:hetzner-box", "/home", { backups: { "2026": { "fotos-november.tar": 1_240_000_000 }, "2025": {} }, "readme.txt": 812 });
   tree("ssh:build-01", "/root", { releases: { "v0.1.0": { "filedeck.deb": 12_331_022 } }, "build.log": 88_102 });
   tree("rclone:GDRIVE", "/", { "Meine Ablage": { "Lebenslauf.pdf": 140_220 }, Fotos: { "Leuchtturm.jpg": 2_880_101 }, "Projektplan.gdoc": 0 });
@@ -412,7 +434,7 @@ if (!inTauri) {
 function mockFolder(source: string, dir: string): FileEntry[] | undefined {
   const map = fs.get(source);
   if (!map) return undefined;
-  if (source === "local:home" && dir === `${HOME}/Viele Dateien` && (map.get(dir)?.length ?? 0) === 0) {
+  if (source === "local:home" && dir === `${HOME}/${N("Viele Dateien")}` && (map.get(dir)?.length ?? 0) === 0) {
     const list: FileEntry[] = [];
     for (let i = 0; i < 50_000; i++) list.push(entry(source, dir, `datei-${String(i).padStart(5, "0")}.txt`, "file", (i * 7919) % 900_000, ago(i % 365)));
     map.set(dir, list);
