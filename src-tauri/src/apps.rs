@@ -1,4 +1,5 @@
-//! Which program views and which edits a file (D35), in `~/.config/filedeck/apps.json`.
+//! Which program views and which edits a file (D35, D42), in `~/.config/bespex/apps.json`: one file
+//! for every be spex app, so a choice made in FileDeck holds in CodeDeck too and the other way round.
 //!
 //! The desktop knows only one default program per file type. FileDeck keeps two choices of its own,
 //! for viewing and for editing, per file kind: `*.md` by extension, or the whole name for files
@@ -21,21 +22,71 @@ pub enum Role {
 }
 
 /// The stored choices: file kind → desktop file id, e.g. `"*.md" → "typora.desktop"`.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 struct Stored {
     #[serde(default)]
     view: BTreeMap<String, String>,
     #[serde(default)]
     edit: BTreeMap<String, String>,
+    /// The apps whose own file of earlier versions was taken over already (`filedeck`, `codedeck`)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    taken_over: Vec<String>,
 }
 
-fn file() -> PathBuf {
+/// This app's name in `taken_over`.
+const APP: &str = "filedeck";
+
+/// The file all be spex apps share.
+fn shared_file() -> PathBuf {
+    crate::settings::config_file().parent().and_then(Path::parent).unwrap_or(Path::new("/")).join("bespex/apps.json")
+}
+
+/// Where FileDeck kept its choices before (D35): taken over once.
+fn own_file() -> PathBuf {
     crate::settings::config_file().with_file_name("apps.json")
 }
 
 impl Stored {
+    fn read(file: &Path) -> Option<Self> {
+        fs::read(file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
+    }
+
     fn load() -> Self {
-        fs::read(file()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+        Self::load_from(&shared_file(), &own_file(), APP)
+    }
+
+    /// The shared choices; the first time, this app's own earlier ones are added where the shared file
+    /// has none for that kind (a choice already shared, by another app, stays).
+    fn load_from(shared: &Path, own: &Path, app: &str) -> Self {
+        let mut stored = Self::read(shared).unwrap_or_default();
+        if stored.taken_over.iter().any(|a| a == app) {
+            return stored;
+        }
+        if let Some(old) = Self::read(own) {
+            for (kind, id) in old.view {
+                stored.view.entry(kind).or_insert(id);
+            }
+            for (kind, id) in old.edit {
+                stored.edit.entry(kind).or_insert(id);
+            }
+        }
+        stored.taken_over.push(app.to_owned());
+        // Kept even if writing fails: the choices still work, the takeover runs again next time
+        let _ = stored.save_to(shared);
+        stored
+    }
+
+    /// Replaces the file in one step: another be spex app may read it at the same moment.
+    fn save_to(&self, file: &Path) -> Result<(), String> {
+        let dir = file.parent().ok_or("no config directory")?;
+        let temp = dir.join(format!(".apps.json.{}", std::process::id()));
+        let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        let written = fs::create_dir_all(dir).and_then(|_| fs::write(&temp, bytes)).and_then(|_| fs::rename(&temp, file));
+        if written.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        written.map_err(|e| format!("{}: {e}", file.display()))
     }
 
     fn of(&mut self, role: Role) -> &mut BTreeMap<String, String> {
@@ -53,7 +104,7 @@ pub struct App {
     name: String,
     /// Claims exactly this type, not just a broader one such as `text/plain`
     recommended: bool,
-    /// Chosen in FileDeck before, for any kind of file
+    /// Chosen before (in any be spex app), for any kind of file
     used: bool,
 }
 
@@ -155,11 +206,7 @@ pub fn choose(name: &str, role: Role, app: Option<String>) -> Result<(), String>
         }
         None => stored.of(role).remove(&kind),
     };
-    let file = file();
-    if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    fs::write(&file, serde_json::to_vec_pretty(&stored).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    stored.save_to(&shared_file())
 }
 
 /// Opens the file in the program for the role: the chosen one, else the system's default.
@@ -181,5 +228,30 @@ mod tests {
         assert_eq!(kind_of("Makefile"), "Makefile");
         assert_eq!(kind_of(".gitignore"), ".gitignore");
         assert_eq!(kind_of("a.tar.gz"), "*.gz");
+    }
+
+    #[test]
+    fn earlier_choices_are_taken_over_once_and_shared_ones_win() {
+        let dir = std::env::temp_dir().join(format!("filedeck-apps-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let shared = dir.join("bespex/apps.json");
+        let own = dir.join("filedeck/apps.json");
+        fs::create_dir_all(own.parent().unwrap()).unwrap();
+        fs::create_dir_all(shared.parent().unwrap()).unwrap();
+        fs::write(&own, r#"{"view":{"*.md":"typora.desktop","*.png":"eog.desktop"},"edit":{}}"#).unwrap();
+        // CodeDeck took its choices over first: its viewer for Markdown stays
+        fs::write(&shared, r#"{"view":{"*.md":"Marq.desktop"},"edit":{"*.rs":"code.desktop"},"takenOver":["codedeck"]}"#).unwrap();
+
+        let stored = Stored::load_from(&shared, &own, "filedeck");
+        assert_eq!(stored.view.get("*.md").map(String::as_str), Some("Marq.desktop"));
+        assert_eq!(stored.view.get("*.png").map(String::as_str), Some("eog.desktop"));
+        assert_eq!(stored.edit.get("*.rs").map(String::as_str), Some("code.desktop"));
+        assert_eq!(stored.taken_over, ["codedeck", "filedeck"]);
+        assert_eq!(Stored::read(&shared).as_ref(), Some(&stored), "written back");
+
+        // Once taken over, a later change of the old file means nothing any more
+        fs::write(&own, r#"{"view":{"*.pdf":"evince.desktop"},"edit":{}}"#).unwrap();
+        assert!(!Stored::load_from(&shared, &own, "filedeck").view.contains_key("*.pdf"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }
