@@ -5,7 +5,9 @@ einem Ort zusammenbringt, ohne FUSE-Mounts. Links liegt die **Quellenleiste** mi
 der Mitte das **Deck** mit einer oder zwei Dateiansichten, rechts die **Transfers**. Dateien zieht man
 zwischen beliebigen Quellen hin und her; Remote-zu-Remote läuft als ein Vorgang.
 
-**Stand:** v0.1 in Arbeit. Nutzbar sind lokale Ordner, SSH-Server und Proton Drive in ein oder zwei Panes, mit Kopieren und Verschieben zwischen allen Quellen (M1–M6). Es fehlen noch Willkommensfenster und Assistent zum Anbinden neuer Quellen (M7) sowie Stabilisierung und Pakete (M8, siehe `ROADMAP.md`).
+**Stand:** erstes Release v0.1.0 (`.deb` und AppImage unter Releases). Nutzbar sind lokale Ordner, SSH-Server, Proton Drive und rclone-Speicher in ein oder zwei Panes, mit Kopieren und Verschieben zwischen allen Quellen, Commander-Tasten und einem geführten Assistenten zum Anbinden von Servern. Es fehlen noch das geführte Anbinden von Cloud und lokalen Ordnern, das Willkommensfenster und die Stabilisierung (M7b, M7c, M8, siehe `ROADMAP.md`).
+
+Release: Version in `src-tauri/tauri.conf.json`, `package.json` und `Cargo.toml` setzen, Text in `release-notes/<version>.md`, dann Tag `v<version>` pushen; `.github/workflows/release.yml` baut und veröffentlicht.
 
 Entwickeln: `./run.sh` (installiert bei Bedarf und startet mit Hot-Reload; `--release` für einen optimierten Start). Tests: `cargo test --workspace`, SFTP gegen Docker mit `./tools/sftp-test.sh`.
 

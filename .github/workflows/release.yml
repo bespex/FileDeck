@@ -1,0 +1,114 @@
+name: Release
+
+# Builds the .deb and the AppImage on Ubuntu 24.04 (glibc 2.39: current Ubuntu, Mint, Debian and
+# their relatives), as CodeDeck does. A tag v<version> publishes them as a release;
+# workflow_dispatch only builds (artifacts, no release). FileDeck has no updater yet: no signature,
+# no latest.json.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config file \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # The Cargo workspace is the repository's root folder (core crate and src-tauri)
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check tag matches app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in src-tauri/tauri.conf.json" >&2
+            exit 1
+          fi
+
+      - run: npm ci
+
+      # Without Docker and rclone the SFTP and rclone tests skip themselves; the rest runs
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build .deb and AppImage
+        env:
+          # linuxdeploy's strip cannot read the .relr.dyn sections of Ubuntu 24.04 libraries
+          NO_STRIP: "true"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri -- build --bundles deb,appimage
+
+      - name: Collect artifacts
+        run: |
+          conf=src-tauri/tauri.conf.json
+          version=$(jq -r .version $conf)
+          name=$(jq -r .productName $conf)
+          # One name everywhere (D13): package and command are `filedeck`. Tauri names the package
+          # after productName ("file-deck"), so it is repacked with the right name.
+          pkg=$(jq -r .mainBinaryName $conf)
+          bundle=target/release/bundle
+          mkdir -p dist-release
+          work=$(mktemp -d)
+          dpkg-deb -R $bundle/deb/*.deb "$work"
+          sed -i "s/^Package: .*/Package: ${pkg}/" "$work/DEBIAN/control"
+          printf 'Suggests: rclone\n' >> "$work/DEBIAN/control"
+          dpkg-deb --root-owner-group -b "$work" "dist-release/${pkg}_${version}_amd64.deb"
+          dpkg-deb -f "dist-release/${pkg}_${version}_amd64.deb" Package Version
+          cp $bundle/appimage/*.AppImage "dist-release/${name}_${version}_amd64.AppImage"
+          cd dist-release
+          sha256sum *.deb *.AppImage > SHA256SUMS
+          ls -l
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: dist-release/*
+
+      # The text of the release: release-notes/<version>.md (if there is one), then how to install;
+      # the list of commits follows (generate_release_notes)
+      - name: Release text
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          {
+            if [ -f "release-notes/$version.md" ]; then cat "release-notes/$version.md"; echo; fi
+            cat <<'TEXT'
+          ## Install (Ubuntu 24.04+, Linux Mint 22+, Debian 13+)
+
+          ```bash
+          sudo apt install ./filedeck_*_amd64.deb
+          ```
+
+          Or run the AppImage directly (`chmod +x FileDeck_*_amd64.AppImage`).
+          Then start **FileDeck** from the application menu or with `filedeck`.
+          Verify the downloads with `sha256sum -c SHA256SUMS`.
+          TEXT
+          } > release-body.md
+          cat release-body.md
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist-release/*
+          generate_release_notes: true
+          body_path: release-body.md
