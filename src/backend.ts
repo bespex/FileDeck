@@ -67,6 +67,8 @@ export interface Settings {
   proton_cli?: string;
   /** The terminal program for "Terminal here"; unset: `$TERMINAL`, then the usual ones. */
   terminal?: string;
+  /** The key bar under the Deck (D35); on unless false. */
+  keybar?: boolean;
 }
 
 export const settings = (): Promise<Settings> => (inTauri ? invoke<Settings>("settings") : (mockSettings.all() as Promise<Settings>));
@@ -74,6 +76,9 @@ export const settings = (): Promise<Settings> => (inTauri ? invoke<Settings>("se
 /** `null` removes the setting (back to the default). */
 export const setSetting = (key: keyof Settings, value: unknown): Promise<void> =>
   inTauri ? invoke("set_setting", { key, value: value ?? null }) : mockSettings.set(key, value);
+
+/** F12: the web inspector of a development build (D35: the window has no right-click menu). */
+export const toggleDevtools = (): Promise<void> => (inTauri ? invoke<void>("toggle_devtools") : Promise.resolve());
 
 /** The window's state in ~/.local/state/filedeck/ui.json: widths, what is folded, recent folders. */
 export const uiState = (): Promise<Values> => (inTauri ? invoke<Values>("ui_state") : mockState.all());
@@ -100,7 +105,7 @@ export type Group = "local" | "server" | "cloud";
 export type Origin =
   | { type: "place"; kind: "home" | "userDir" | "bookmark" | "mount"; path: string }
   | { type: "sshHost"; alias: string; hostname: string | null; user: string | null; port: number | null; file: string; line: number }
-  | { type: "ownServer"; hostname: string; user: string | null; port: number }
+  | { type: "ownServer"; hostname: string; user: string | null; port: number; identityFile: string | null; proxyJump: string | null }
   | { type: "gone" }
   | { type: "cloud"; cli: string }
   /** A remote of rclone (M6c): its name in rclone.conf and its type ("drive", "s3" …). */
@@ -120,7 +125,8 @@ export interface SourceInfo {
 
 /** Changes to a source, as kept in sources.toml; only the fields given change. */
 export interface SourceOverride {
-  name?: string;
+  /** `null` gives the source its own name back. */
+  name?: string | null;
   hidden?: boolean;
   shown?: boolean;
   start?: string;
@@ -166,6 +172,8 @@ export interface Capabilities {
   dirSize: boolean;
   checksum: boolean;
   terminal: boolean;
+  /** Overwriting a file keeps the old one as an earlier version. */
+  versions: boolean;
 }
 
 export type JobKind = "copy" | "move";
@@ -453,6 +461,7 @@ export const setSourceOverride = (id: string, change: SourceOverride): Promise<v
   const s = MOCK_SOURCES.find((x) => x.id === id);
   if (s) {
     if (change.shell !== undefined) s.shell = change.shell;
+    if (change.name !== undefined) s.name = change.name ?? s.id.split(":").pop()!;
     if (change.shown) s.autoHidden = false;
     if (change.hidden !== undefined || change.shown) s.hidden = !!change.hidden || s.autoHidden;
   }
@@ -488,12 +497,29 @@ export const checkKeys = (id: string): Promise<KeyReport> =>
 export const parseConnectionInput = (text: string): Promise<ParsedInput | null> =>
   inTauri
     ? invoke<ParsedInput | null>("parse_connection_input", { text })
-    : Promise.resolve(text.trim() ? { alias: null, user: null, host: text.trim(), port: null, path: null, identityFile: null, proxyJump: null } : null);
+    : Promise.resolve(mockParse(text));
+
+/** The preview's understanding of the field: user@host:port, enough to walk through the assistant. */
+function mockParse(text: string): ParsedInput | null {
+  const m = /^(?:([^@\s]+)@)?([^:@\s]+)(?::(\d+))?$/.exec(text.trim());
+  if (!m) return null;
+  return { alias: null, user: m[1] ?? null, host: m[2], port: m[3] ? Number(m[3]) : null, path: null, identityFile: null, proxyJump: null };
+}
 
 /** Runs the diagnosis chain; every step's start and end arrives at `onStep`. True: all steps passed. */
 export async function diagnose(target: DiagnoseTarget, options: { writeTest: boolean; checkShell: boolean }, onStep: (r: StepReport) => void): Promise<boolean> {
   if (!inTauri) {
-    for (const step of ["resolve", "connect", "banner", "hostKey", "login", "sftp", "listing"] as Step[]) onStep({ step, state: "ok", detail: null });
+    // The preview: a Storage Box without a key fails at the log-in, to walk through "Set up a key"
+    const noKey = target.kind === "input" && target.input.host.includes("storagebox") && !target.input.identityFile;
+    for (const step of ["resolve", "connect", "banner", "hostKey", "login", "sftp", "listing"] as Step[]) {
+      await wait(150);
+      if (noKey && step === "login") {
+        onStep({ step, state: "failed", error: mockError("authRequired", "no accepted method", "{host} accepted none of your keys and no password. It offers: {methods}.", { host: target.input.host, methods: "publickey, password" }) });
+        for (const rest of ["sftp", "listing"] as Step[]) onStep({ step: rest, state: "skipped", detail: null });
+        return false;
+      }
+      onStep({ step, state: "ok", detail: step === "listing" ? "/home · 12" : null });
+    }
     return true;
   }
   const { Channel } = await import("@tauri-apps/api/core");
@@ -501,6 +527,64 @@ export async function diagnose(target: DiagnoseTarget, options: { writeTest: boo
   steps.onmessage = onStep;
   return invoke<boolean>("diagnose", { target, writeTest: options.writeTest, checkShell: options.checkShell, steps });
 }
+
+/** "Set up a key" (D37): what the run in the terminal will do. */
+export interface KeySetupPlan {
+  keyPath: string;
+  /** The key is there already: the run only brings it to the server. */
+  keyExists: boolean;
+  /** A Hetzner Storage Box: `ssh-copy-id -s`. */
+  storageBox: boolean;
+  /** The commands as one would type them. */
+  commands: string[];
+}
+
+/** The sentences the terminal shows, translated here (D12). */
+export interface KeySetupTexts {
+  title: string;
+  stepKey: string;
+  keyExists: string;
+  keyExplain: string;
+  stepCopy: string;
+  copyExplain: string;
+  stepAgent: string;
+  agentExplain: string;
+  done: string;
+  failedKey: string;
+  failedCopy: string;
+  pressEnter: string;
+}
+
+/** Where the run is: "waiting", "keygen", "copy", "agent", "done" or "failed:<step>". */
+export type KeySetupState = string;
+
+export const keySetupPlan = (target: DiagnoseTarget, name: string): Promise<KeySetupPlan> =>
+  inTauri
+    ? invoke<KeySetupPlan>("key_setup_plan", { target, name })
+    : Promise.resolve({
+        keyPath: `~/.ssh/filedeck_${name}`,
+        keyExists: false,
+        storageBox: name.includes("storagebox"),
+        commands: [`ssh-keygen -t ed25519 -f ~/.ssh/filedeck_${name}`, `ssh-copy-id -i ~/.ssh/filedeck_${name}.pub -p 22 user@host`, `ssh-add ~/.ssh/filedeck_${name}`],
+      });
+
+let mockKeyStart = 0;
+/** Opens the terminal with the run; the job's step comes from `keySetupState`. */
+export const keySetupStart = (target: DiagnoseTarget, name: string, texts: KeySetupTexts): Promise<string> => {
+  if (inTauri) return invoke<string>("key_setup_start", { target, name, texts });
+  mockKeyStart = Date.now();
+  return Promise.resolve("mock");
+};
+
+export const keySetupState = (job: string): Promise<KeySetupState> => {
+  if (inTauri) return invoke<KeySetupState>("key_setup_state", { job });
+  // The preview walks through the steps, two seconds each
+  const steps = ["waiting", "keygen", "copy", "agent", "done"];
+  return Promise.resolve(steps[Math.min(steps.length - 1, Math.floor((Date.now() - mockKeyStart) / 2000))]);
+};
+
+/** Changes an own server (the assistant's "Edit"). */
+export const updateServer = (id: string, server: OwnServer): Promise<void> => (inTauri ? invoke("update_server", { id, server }) : Promise.resolve());
 
 export const sshConfigPreview = (block: HostBlock): Promise<{ text: string; beforeLine: number | null }> =>
   inTauri ? invoke("ssh_config_preview", { block }) : Promise.resolve({ text: `Host ${block.alias}\n    HostName ${block.hostname}\n`, beforeLine: null });
@@ -563,6 +647,7 @@ export const sourceCapabilities = (id: string): Promise<Capabilities> =>
         dirSize: true,
         checksum: id.startsWith("local:"),
         terminal: !id.startsWith("proton"),
+        versions: id.startsWith("proton"),
       });
 
 export const openInFileManager = (id: string, dir: string): Promise<void> =>
@@ -713,15 +798,68 @@ export interface FetchProgress {
 
 let fetchJob = 0;
 
-/** Opens with the default application. `done` tells whether a remote file was copied into the cache
+/** Viewing or editing (D35): FileDeck keeps a program for each, per kind of file. */
+export type Role = "view" | "edit";
+
+export interface App {
+  /** Desktop file id, e.g. `org.gnome.TextEditor.desktop` */
+  id: string;
+  name: string;
+  /** Registered for exactly this type, not just a broader one such as `text/plain` */
+  recommended: boolean;
+  /** Chosen in FileDeck before, for any kind of file */
+  used: boolean;
+}
+
+export interface FileApps {
+  /** The kind of file a choice is remembered for, e.g. `*.md` */
+  kind: string;
+  mime: string;
+  /** The system's default program for the type */
+  system: App | null;
+  /** `chosen`: picked in FileDeck, else it is the system's default */
+  view: { app: App | null; chosen: boolean };
+  edit: { app: App | null; chosen: boolean };
+  /** Every program installed for the type, the system's default first */
+  candidates: App[];
+}
+
+const mockApps: App[] = [
+  { id: "org.gnome.TextEditor.desktop", name: "Text Editor", recommended: true, used: false },
+  { id: "code.desktop", name: "Visual Studio Code", recommended: false, used: false },
+  { id: "org.gnome.eog.desktop", name: "Image Viewer", recommended: false, used: false },
+];
+const mockChoices: Record<Role, Record<string, string>> = { view: {}, edit: {} };
+const kindOf = (name: string) => (name.lastIndexOf(".") > 0 ? `*${name.slice(name.lastIndexOf(".")).toLowerCase()}` : name);
+
+/** The programs for a kind of file. `path` is given for local files: their content can tell the type. */
+export function fileApps(name: string, path: string | null): Promise<FileApps> {
+  if (inTauri) return invoke("file_apps", { name, path });
+  const kind = kindOf(name);
+  const pick = (role: Role) => {
+    const app = mockApps.find((a) => a.id === mockChoices[role][kind]);
+    return { app: app ?? mockApps[0], chosen: !!app };
+  };
+  return Promise.resolve({ kind, mime: "text/plain", system: mockApps[0], view: pick("view"), edit: pick("edit"), candidates: mockApps });
+}
+
+/** Remembers a program for viewing or editing this kind of file; `null`: the system's default. */
+export function chooseFileApp(name: string, role: Role, app: string | null): Promise<void> {
+  if (inTauri) return invoke("choose_file_app", { name, role, app });
+  if (app) mockChoices[role][kindOf(name)] = app;
+  else delete mockChoices[role][kindOf(name)];
+  return Promise.resolve();
+}
+
+/** Opens in the program for the role. `done` tells whether a remote file was copied into the cache
  *  (D16); `cancel` stops the copy (the promise then fails with kind "cancelled"). */
-export function openEntry(id: string, at: string, onProgress: (p: FetchProgress) => void): { done: Promise<boolean>; cancel: () => void } {
+export function openEntry(id: string, at: string, role: Role, onProgress: (p: FetchProgress) => void): { done: Promise<boolean>; cancel: () => void } {
   const job = ++fetchJob;
   if (inTauri) {
     const done = import("@tauri-apps/api/core").then(({ Channel }) => {
       const progress = new Channel<FetchProgress>();
       progress.onmessage = onProgress;
-      return invoke<boolean>("open_entry", { id, at, job, progress });
+      return invoke<boolean>("open_entry", { id, at, role, job, progress });
     });
     return { done, cancel: () => void invoke("open_entry_cancel", { job }) };
   }

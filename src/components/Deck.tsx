@@ -7,7 +7,7 @@ import { DeckBar } from "./DeckBar";
 import { Pane } from "./Pane";
 
 /**
- * The Deck: one pane or two (F3), with the Deck bar beside or between them (D25). Where two do not fit
+ * The Deck: one pane or two (F9), with the Deck bar beside or between them (D25). Where two do not fit
  * side by side, they become tabs (D15, step 4); resting on the other tab while dragging switches to it.
  */
 export function Deck({ tabs }: { tabs: boolean }) {
@@ -15,7 +15,7 @@ export function Deck({ tabs }: { tabs: boolean }) {
   const box = useRef<HTMLElement>(null);
   if (dual && tabs) {
     return (
-      <main ref={box} aria-label={t("Deck")} className="fd-deck relative isolate flex h-full min-w-0 flex-1">
+      <main ref={box} aria-label={t("Deck")} className="fd-deck relative isolate flex min-h-0 min-w-0 flex-1">
         <div aria-hidden className="sx-chrome fd-deck-ground absolute inset-0 -z-10" />
         <div className="fd-pane flex min-w-0 flex-1 flex-col bg-base">
           <div role="tablist" className="flex h-9 shrink-0 items-end gap-1 border-b border-line px-2">
@@ -42,7 +42,7 @@ export function Deck({ tabs }: { tabs: boolean }) {
     );
   }
   return (
-    <main ref={box} aria-label={t("Deck")} className="fd-deck relative isolate flex h-full min-w-0 flex-1">
+    <main ref={box} aria-label={t("Deck")} className="fd-deck relative isolate flex min-h-0 min-w-0 flex-1">
       {/* The ground: in the source bar's tone, without rebinding the colours of the panes on it */}
       <div aria-hidden className="sx-chrome fd-deck-ground absolute inset-0 -z-10" />
       <div className="fd-pane flex min-w-0" style={{ flex: dual ? `${split} 1 0` : "1 1 0" }}>

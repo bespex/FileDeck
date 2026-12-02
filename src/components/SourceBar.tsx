@@ -3,10 +3,10 @@ import { Cloud, Eye, EyeOff, HardDrive, Plus, Server, Settings as Gear } from "l
 import * as be from "../backend";
 import type { SourceInfo } from "../backend";
 import { t } from "../i18n";
-import { clipboard, deckStore, openSource, paste, transferTo } from "../state/deck";
+import { clipboard, deckStore, openSource, paste, transferTo, type Side } from "../state/deck";
 import { dotOf, dropFolderOf, setShowHidden, sourcesStore, type Dot as DotKind } from "../state/sources";
 import { useStore } from "../state/store";
-import { DRAG_TYPE, dragging, dragSeq, SEPARATOR, setDragging, showDragLabel, uiStore, type MenuEntry } from "../state/ui";
+import { DRAG_TYPE, dragging, dragSeq, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
 import { Dot } from "./Dot";
 import { shortPath } from "../format";
 
@@ -39,9 +39,13 @@ function rcloneKind(kind: string): string {
   return known[kind] ?? kind;
 }
 
-function dotTitle(kind: DotKind): string {
+/** When Ctrl+V or Shift+Insert was last pressed in the source bar (see onPaste). */
+let pasteKeyAt = 0;
+
+/** What the dot means. "Ready" is the normal state and says nothing worth a tooltip: none for it. */
+function dotTitle(kind: DotKind): string | undefined {
   return {
-    ok: t("Ready"),
+    ok: undefined,
     busy: t("Connecting …"),
     needs: t("Needs you: sign in or confirm"),
     error: t("Not reachable or failed"),
@@ -56,13 +60,23 @@ function open(s: SourceInfo, side: 0 | 1) {
   if (s.new) void be.markSeen([s.id]);
 }
 
-/** Left click opens on the left, the middle button on the right (D24); a second pane appears for it. */
+/**
+ * A name of one's own makes sense for servers, remotes, bookmarks and drives. Home and the standard
+ * folders (Desktop, Downloads …) already carry the name the system gives them in its own language.
+ */
+function renamable(s: SourceInfo): boolean {
+  if (s.origin.type === "gone") return false;
+  return !(s.origin.type === "place" && (s.origin.kind === "home" || s.origin.kind === "userDir"));
+}
+
+/** Double click opens on the left, the middle button on the right (D24, D40); a second pane appears for it. */
 function menuFor(s: SourceInfo, e: React.MouseEvent) {
   const items: MenuEntry[] = [
     // The menu comes from the mouse: it names the clicks, not Enter and Ctrl+Enter
-    { label: t("Open on the left"), keys: t("Left click"), run: () => open(s, 0) },
+    { label: t("Open on the left"), keys: t("Double click"), run: () => open(s, 0) },
     { label: t("Open on the right"), keys: t("Middle click"), run: () => open(s, 1) },
     SEPARATOR,
+    ...(renamable(s) ? [{ label: t("Rename"), keys: "F2", run: () => uiStore.set((u) => ({ ...u, renameSource: s.id })) }] : []),
     {
       label: t("Hide"),
       checked: s.hidden,
@@ -72,6 +86,7 @@ function menuFor(s: SourceInfo, e: React.MouseEvent) {
   ];
   if (s.group === "server" && s.origin.type !== "gone") {
     items.push({ label: t("Allow shell commands"), checked: s.shell, run: () => void be.setSourceOverride(s.id, { shell: !s.shell }) });
+    items.push(SEPARATOR, { label: t("Check and repair …"), run: () => uiStore.set((u) => ({ ...u, connect: { repair: s.id } })) });
   }
   if (clipboard.get()) {
     items.push(SEPARATOR, { label: t("Paste here"), run: () => void dropFolderOf(s.id).then((dir) => paste({ source: s.id, locator: dir })) });
@@ -98,11 +113,65 @@ function detailOf(s: SourceInfo, kind: DotKind): { text: string; tone: string } 
 }
 
 /**
+ * The name of a source, edited in its row. Enter or leaving the field keeps it, Escape does not; an
+ * empty field gives the source its own name back (from the ssh-config, the folder, the remote).
+ */
+function RenameField({ s }: { s: SourceInfo }) {
+  const [value, setValue] = useState(s.name);
+  const done = useRef(false);
+  const finish = (keep: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const name = value.trim();
+    if (keep && name !== s.name) void be.setSourceOverride(s.id, { name: name || null });
+    uiStore.set((u) => ({ ...u, renameSource: null }));
+    // Back to the row, so the keyboard stays in the source bar
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`button[data-source="${CSS.escape(s.id)}"]`)?.focus());
+  };
+  return (
+    <input
+      autoFocus
+      value={value}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish(true);
+        if (e.key === "Escape") finish(false);
+      }}
+      onBlur={() => finish(true)}
+      placeholder={t("Empty: the source's own name")}
+      title={t("Empty: the source's own name")}
+      aria-label={t("Name of the source")}
+      spellCheck={false}
+      className="-mx-1 block h-5 w-[calc(100%+0.5rem)] rounded-sx-s border border-accent bg-field px-1 text-sm leading-5 text-ink outline-none"
+    />
+  );
+}
+
+/**
  * One source. A drop on it goes into its last opened folder (D4); resting on it for 0.7 s opens a
  * small menu of its start and recent folders.
  */
-function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark: "active" | "other" | null }) {
+/**
+ * Which panes show this source (D41): both rows look the same, a number in a circle at the end says
+ * which pane (1 left, 2 right); the active pane's number stands out.
+ */
+type Mark = { panes: Side[]; active: Side };
+
+function PaneNumber({ side, active }: { side: Side; active: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] leading-none font-semibold tabular-nums ${active ? "bg-accent-fill text-on-accent" : "border border-line-strong text-ink-3"}`}
+    >
+      {side + 1}
+    </span>
+  );
+}
+
+function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark: Mark | null }) {
   const state = useStore(sourcesStore);
+  const renaming = useStore(uiStore).renameSource === s.id;
   const kind = dotOf(s, state);
   const detail = detailOf(s, kind);
   const [over, setOver] = useState(false);
@@ -127,14 +196,36 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
     const where = dir ?? (await dropFolderOf(s.id));
     showDragLabel(`${s.name}: ${shortPath(where, 32)}`, shiftKey, x, y, seq);
   };
+  // While the name is edited the row is no button: a field inside a button gets its keys and clicks wrong
+  if (renaming)
+    return (
+      <li className="relative">
+        <div className="flex items-center gap-2 rounded-sx-m bg-hover px-3 py-1.5 text-sm">
+          <Dot kind={kind} title={dotTitle(kind)} />
+          <span className="min-w-0 flex-1">
+            <RenameField s={s} />
+            {detail && <span className={`block truncate text-[11px] leading-tight ${detail.tone}`}>{detail.text}</span>}
+          </span>
+        </div>
+      </li>
+    );
   return (
     <li className="relative">
       <button
         type="button"
         data-source={s.id}
-        title={compact ? `${s.name} · ${dotTitle(kind)}` : dotTitle(kind)}
-        onClick={() => open(s, 0)}
+        title={compact ? [s.name, dotTitle(kind)].filter(Boolean).join(" · ") : dotTitle(kind)}
+        // One click only picks the source (D40): opening took a pane's place too easily by a slip
+        onClick={(e) => e.currentTarget.focus()}
+        onDoubleClick={() => open(s, 0)}
         onAuxClick={(e) => e.button === 1 && open(s, 1)}
+        draggable={s.origin.type !== "gone"}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(SOURCE_DRAG_TYPE, s.id);
+          e.dataTransfer.effectAllowed = "link";
+          sourceDragStore.set(s.id);
+        }}
+        onDragEnd={() => sourceDragStore.set(null)}
         onContextMenu={(e) => {
           e.preventDefault();
           menuFor(s, e);
@@ -143,6 +234,9 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
           if (e.key === "Enter") {
             e.preventDefault();
             open(s, e.ctrlKey ? 1 : 0);
+          } else if (e.key === "F2" && renamable(s) && !compact) {
+            e.preventDefault();
+            uiStore.set((u) => ({ ...u, renameSource: s.id }));
           }
         }}
         onDragOver={(e) => {
@@ -166,20 +260,25 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
           const move = e.shiftKey;
           void dropFolderOf(s.id).then((dir) => dropInto(what, dir, move));
         }}
-        aria-current={mark === "active" || undefined}
-        className={`group relative flex w-full items-center gap-2 rounded-sx-m py-1.5 text-left text-sm outline-none focus-visible:bg-hover ${compact ? "justify-center px-0" : "px-3"} ${over ? "bg-accent-soft ring-1 ring-accent" : mark === "active" ? "bg-accent-soft" : mark === "other" ? "bg-hover" : "hover:bg-hover"} ${s.hidden ? "opacity-60" : ""}`}
+        aria-current={mark?.panes.includes(mark.active) || undefined}
+        className={`group relative flex w-full items-center gap-2 rounded-sx-m py-1.5 text-left text-sm outline-none focus:bg-hover ${compact ? "justify-center px-0" : "px-3"} ${over ? "bg-accent-soft ring-1 ring-accent" : mark ? "bg-accent-soft" : "hover:bg-hover"} ${s.hidden ? "opacity-60" : ""}`}
       >
-        {/* Which source the panes show: a bar in the accent colour for the active pane, a quiet one for the other */}
-        {mark && <span aria-hidden className={`absolute inset-y-1 left-0 w-0.5 rounded-full ${mark === "active" ? "bg-accent" : "bg-line-strong"}`} />}
         <Dot kind={kind} title={dotTitle(kind)} />
         {!compact && (
           <>
             <span className="min-w-0 flex-1">
-              <span className={`block truncate ${mark === "active" ? "font-medium" : ""} ${s.origin.type === "gone" ? "text-ink-3 line-through" : ""}`}>{s.name}</span>
+              <span className={`block truncate ${mark ? "font-medium" : ""} ${s.origin.type === "gone" ? "text-ink-3 line-through" : ""}`}>{s.name}</span>
               {detail && <span className={`block truncate text-[11px] leading-tight ${detail.tone}`}>{detail.text}</span>}
             </span>
             {s.new && <span className="text-[11px] font-medium text-ok">{t("new")}</span>}
             {s.origin.type === "gone" && <span className="text-[11px] text-danger">{t("gone")}</span>}
+            {mark && (
+              <span className="flex shrink-0 gap-1" title={mark.panes.length > 1 ? t("Open in both panes") : mark.panes[0] === 0 ? t("Open in the left pane") : t("Open in the right pane")}>
+                {mark.panes.map((p) => (
+                  <PaneNumber key={p} side={p} active={p === mark.active} />
+                ))}
+              </span>
+            )}
           </>
         )}
       </button>
@@ -217,13 +316,36 @@ export function SourceBar({ onSettings, compact }: { onSettings: () => void; com
   const state = useStore(sourcesStore);
   const hiddenCount = state.list.filter((s) => s.hidden).length;
   const deck = useStore(deckStore);
-  const markOf = (id: string): "active" | "other" | null =>
-    deck.panes[deck.active].source === id ? "active" : deck.dual && deck.panes[deck.active === 0 ? 1 : 0].source === id ? "other" : null;
+  const markOf = (id: string): Mark | null => {
+    const panes = ([0, 1] as Side[]).filter((p) => (p === 0 || deck.dual) && deck.panes[p].source === id);
+    return panes.length ? { panes, active: deck.active } : null;
+  };
   return (
     <nav
       aria-label={t("Sources")}
       data-area="sources"
       className="sx-chrome fd-side flex h-full min-w-0 flex-col text-ink"
+      onKeyDownCapture={(e) => {
+        if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") || (e.shiftKey && e.key === "Insert")) pasteKeyAt = Date.now();
+      }}
+      onPaste={(e) => {
+        // Only a paste by key counts: on Linux the middle button pastes the primary selection, and the
+        // middle click opens a source on the right (D24) — it must not start the assistant or paste files
+        if (Date.now() - pasteKeyAt > 1000) return e.preventDefault();
+        pasteKeyAt = 0;
+        // Files copied in FileDeck (Ctrl+C) go into the focused source's last folder (D14, like D4)
+        const on = (document.activeElement as HTMLElement | null)?.dataset.source;
+        if (clipboard.get() && on) {
+          e.preventDefault();
+          void dropFolderOf(on).then((dir) => paste({ source: on, locator: dir }));
+          return;
+        }
+        // Text such as "user@host" pasted onto the source bar starts the assistant with it (M7)
+        const text = e.clipboardData.getData("text/plain").trim();
+        if (!text || text.includes("\n") || text.length > 300) return;
+        e.preventDefault();
+        uiStore.set((u) => ({ ...u, connect: { text } }));
+      }}
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-source]")];
@@ -287,9 +409,9 @@ export function SourceBar({ onSettings, compact }: { onSettings: () => void; com
         )}
         <button
           type="button"
-          disabled
+          onClick={() => uiStore.set((u) => ({ ...u, connect: {} }))}
           title={t("Connect source")}
-          className={`flex items-center gap-2 rounded-sx-m px-2 py-1.5 text-sm text-ink-3 disabled:cursor-default ${compact ? "" : "flex-1"}`}
+          className={`flex items-center gap-2 rounded-sx-m px-2 py-1.5 text-sm text-ink-2 hover:bg-hover hover:text-ink ${compact ? "" : "flex-1"}`}
         >
           <Plus size={15} aria-hidden />
           {!compact && t("Connect source")}

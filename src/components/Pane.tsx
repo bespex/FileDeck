@@ -10,7 +10,7 @@ import { type Side, deckStore, sorted } from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
 import { useStore } from "../state/store";
 import { useAppearance } from "../theme";
-import { copyText, DRAG_TYPE, dragging, SEPARATOR, setDragging, showDragLabel, uiStore, type MenuEntry } from "../state/ui";
+import { copyText, DRAG_TYPE, dragging, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
 
 /** The row height of the style axis "density" (26, 32 or 40 px), read from the kit's variable. */
 function rowHeight(): number {
@@ -144,8 +144,7 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
   const parts = (p.dir ?? "").split("/").filter(Boolean);
   return (
     <div
-      className={`flex h-10 shrink-0 items-center gap-1 border-b px-3 text-sm ${active ? "border-b-accent" : "border-line"}`}
-      style={active ? { borderBottomWidth: 2 } : undefined}
+      className="relative flex h-10 shrink-0 items-center gap-1 border-b border-line px-3 text-sm"
       onContextMenu={(e) => {
         if (typing || !p.dir) return;
         e.preventDefault();
@@ -196,6 +195,8 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
         <RotateCw size={15} aria-hidden />
       </button>
       {extra}
+      {/* The active pane: the accent runs along the foot of the path bar and fades out into the rim, no solid bar of its own */}
+      {active && <span aria-hidden className="fd-active-line pointer-events-none absolute inset-x-0 -bottom-px h-0.5" />}
     </div>
   );
 }
@@ -265,19 +266,26 @@ function rowMenu(side: Side, e: FileEntry, x: number, y: number) {
       x,
       y,
       items: [
-        { label: t("Open"), keys: "Enter", run: () => void deck.activate(side, e) },
+        { label: be.isDirLike(e) ? t("Open") : t("View"), keys: "F3", run: () => void deck.activate(side, e, "view") },
+        ...(be.isDirLike(e)
+          ? []
+          : [
+              { label: t("Edit"), keys: "F4", run: () => void deck.activate(side, e, "edit") },
+              { label: t("View with …"), run: () => uiStore.set((u) => ({ ...u, openWith: { side, entry: e, role: "view" as const } })) },
+              { label: t("Edit with …"), run: () => uiStore.set((u) => ({ ...u, openWith: { side, entry: e, role: "edit" as const } })) },
+            ]),
         { label: t("Rename"), keys: "F2", disabled: e.flags.nameUnreadable, run: () => deck.startRename(side) },
         { label: t("Copy path"), run: () => void copyText(items.map((i) => i.locator).join("\n")) },
         ...(be.isDirLike(e) && deck.pane(side).source ? folderItems(deck.pane(side).source!, e.locator) : []),
         SEPARATOR,
         { label: t("New folder"), keys: "F7", run: () => deck.startMkdir(side) },
-        { label: t("New file"), keys: "Shift+F4", run: () => deck.startMkfile(side) },
+        { label: t("New file"), run: () => deck.startMkfile(side) },
         SEPARATOR,
         { label: t("Copy to the other pane"), keys: "F5", disabled: !two, run: () => askTransfer(side, false) },
-        { label: t("Copy to …"), keys: "Ctrl+Shift+C", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: false } })) },
+        { label: t("Copy to …"), keys: "Shift+F5", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: false } })) },
         SEPARATOR,
-        { label: t("Move to the other pane"), keys: "Shift+F5", disabled: !two, run: () => askTransfer(side, true) },
-        { label: t("Move to …"), keys: "Ctrl+Shift+X", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: true } })) },
+        { label: t("Move to the other pane"), keys: "F6", disabled: !two, run: () => askTransfer(side, true) },
+        { label: t("Move to …"), keys: "Shift+F6", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: true } })) },
         SEPARATOR,
         {
           label: permanentOnly ? t("Delete for good") : t("Move to trash"),
@@ -304,7 +312,25 @@ function folderItems(source: string, dir: string): MenuEntry[] {
   return items;
 }
 
-/** F5 / Shift+F5: says where it goes; Enter starts it (D14). */
+/** Ctrl+N: the menu "New" at the top of the pane (folder or empty file, D35). */
+export function newMenu(side: Side) {
+  const p = deck.pane(side);
+  if (!p.source || !p.dir) return;
+  const r = document.querySelector<HTMLElement>(`[data-pane="${side}"]`)?.getBoundingClientRect();
+  uiStore.set((u) => ({
+    ...u,
+    menu: {
+      x: (r?.left ?? 0) + 24,
+      y: (r?.top ?? 0) + 24,
+      items: [
+        { label: t("New folder"), keys: "F7", run: () => deck.startMkdir(side) },
+        { label: t("New file"), run: () => deck.startMkfile(side) },
+      ],
+    },
+  }));
+}
+
+/** F5 / F6: says where it goes; Enter starts it (D35). */
 export function askTransfer(side: Side, move: boolean) {
   const to = deck.pane(deck.other(side));
   if (!to.source || !to.dir || deck.targets(side).length === 0) return;
@@ -369,12 +395,81 @@ function FetchNote({ id, f }: { id: string; f: deck.Fetching }) {
   );
 }
 
+/**
+ * Where a source dragged from the source bar would open (D40). A single pane offers both sides: its
+ * right half opens the second pane, as the middle click does.
+ */
+function SourceDrop({ zones }: { zones: Side[] }) {
+  const [over, setOver] = useState<Side | null>(null);
+  return (
+    <div className="absolute inset-0 z-30 flex gap-2 p-2">
+      {zones.map((z) => (
+        <div
+          key={z}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(SOURCE_DRAG_TYPE)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "link";
+            setOver(z);
+          }}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
+          onDrop={(e) => {
+            e.preventDefault();
+            const id = e.dataTransfer.getData(SOURCE_DRAG_TYPE);
+            sourceDragStore.set(null);
+            if (id) void deck.openSource(z, id);
+          }}
+          className={`flex flex-1 items-center justify-center rounded-sx-l border-2 border-dashed text-sm transition-colors ${over === z ? "border-accent bg-accent-soft text-ink" : "border-line-strong bg-base/70 text-ink-3"}`}
+        >
+          {z === 0 ? t("Open on the left") : t("Open on the right")}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * After a source took this pane's place: a quiet note at the foot of the pane with "Undo" (D40).
+ * It stays eight seconds, longer while the pointer rests on it; then the chance is gone (Ctrl+Z too).
+ */
+function UndoNote({ side }: { side: Side }) {
+  const u = useStore(deck.undoStore);
+  const [hold, setHold] = useState(false);
+  const mine = u && u.side === side ? u : null;
+  useEffect(() => {
+    if (!mine || hold) return;
+    const seq = mine.seq;
+    const id = setTimeout(() => deck.undoStore.get()?.seq === seq && deck.undoStore.set(null), 8000);
+    return () => clearTimeout(id);
+  }, [mine, hold]);
+  if (!mine) return null;
+  return (
+    <div
+      role="status"
+      onMouseEnter={() => setHold(true)}
+      onMouseLeave={() => setHold(false)}
+      className="fd-float absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-sx-m border border-overlay-line bg-overlay py-1 pr-1 pl-3 text-xs text-ink-2"
+    >
+      <span className="truncate">{t("“{name}” opened", { name: mine.name })}</span>
+      <button
+        type="button"
+        onClick={deck.undoOpen}
+        title={t("Back to what this pane showed (Ctrl+Z)")}
+        className="shrink-0 rounded-sx-s px-2 py-0.5 font-medium text-accent-ink hover:bg-overlay-hover"
+      >
+        {t("Undo")}
+      </button>
+    </div>
+  );
+}
+
 export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; extra?: React.ReactNode }) {
   const state = useStore(deckStore);
   const p = state.panes[side];
   const active = state.active === side;
   const sources = useStore(sourcesStore);
   const busy = useStore(deck.busyStore);
+  const sourceDrag = useStore(sourceDragStore);
   const list = useMemo(() => sorted(p), [p]);
   const appearance = useAppearance();
   const ROW = useMemo(() => rowHeight(), [appearance]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -420,6 +515,8 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
       className={`relative flex h-full min-w-0 flex-1 flex-col bg-base ${narrow ? "" : ""}`}
       onMouseDown={() => deck.setActive(side)}
     >
+      {sourceDrag && <SourceDrop zones={!state.dual && side === 0 ? [0, 1] : [side]} />}
+      <UndoNote side={side} />
       <PathBar side={side} active={active && state.dual} extra={extra} />
       <div className={`h-0.5 shrink-0 ${p.loading ? "animate-pulse bg-info" : ""}`} />
       {p.source && (
@@ -455,7 +552,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                 y: e.clientY,
                 items: [
                   { label: t("New folder"), keys: "F7", run: () => deck.startMkdir(side) },
-                  { label: t("New file"), keys: "Shift+F4", run: () => deck.startMkfile(side) },
+                  { label: t("New file"), run: () => deck.startMkfile(side) },
                   SEPARATOR,
                   { label: t("Paste"), keys: "Ctrl+V", disabled: !deck.clipboard.get(), run: () => deck.paste({ source: p.source!, locator: p.dir! }) },
                   { label: t("Reload"), run: () => deck.reload(side) },
@@ -559,7 +656,9 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                   aria-busy={fetching || undefined}
                   title={fetching ? (fetch.phase === "launching" ? t("Opening {name} …", { name: e.name }) : t("Downloading to open …")) : rowDetails(e)}
                   onClick={(ev) => deck.select(side, index, ev.shiftKey ? "range" : ev.ctrlKey || ev.metaKey ? "toggle" : "only")}
-                  onDoubleClick={() => void deck.activate(side, e)}
+                  onDoubleClick={() => void deck.activate(side, e, "view")}
+                  onMouseDown={(ev) => ev.button === 1 && ev.preventDefault()}
+                  onAuxClick={(ev) => ev.button === 1 && void deck.activate(side, e, "edit")}
                   onContextMenu={(ev) => {
                     ev.preventDefault();
                     if (!selected) deck.select(side, index, "only");

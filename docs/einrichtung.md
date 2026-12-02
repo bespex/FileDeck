@@ -79,10 +79,22 @@ Passwort und Passphrase hält es bis zum Beenden im Arbeitsspeicher, damit Wiede
 Rückfrage laufen, nie auf der Platte. Daneben steht der Hinweis, dass ein Schlüssel im Agent bequemer
 und sicherer ist.
 
-**Schlüssel einrichten:** Hat man nur ein Passwort, zeigt FileDeck einen kurzen Weg mit zwei Befehlen:
-Schlüssel erzeugen (`ssh-keygen -t ed25519 -f ~/.ssh/filedeck_<host>`, auf Knopfdruck), dann
-`ssh-copy-id` im Terminal (das Passwort tippt man dort einmal ein; FileDeck sieht und speichert es nicht). Bei
-Storage Boxen lautet der Befehl `ssh-copy-id -p 23 -s`. Danach läuft die Diagnose von selbst erneut.
+**Schlüssel einrichten (D37):** Hat man nur ein Passwort, richtet FileDeck einen Schlüssel in **einem
+Terminal-Lauf** ein. Das Panel erklärt vorher, was im Terminal geschieht und wonach es fragt, und zeigt die
+Befehle (auch zum Kopieren):
+
+1. Schlüssel erzeugen: `ssh-keygen -t ed25519 -f ~/.ssh/filedeck_<name>` (übersprungen, wenn es ihn schon
+   gibt). Das Terminal fragt nach einer Passphrase; sie schützt den Schlüssel, leer lassen ist bequemer.
+2. Schlüssel auf den Server bringen: `ssh-copy-id -i ~/.ssh/filedeck_<name>.pub …`, bei Storage Boxen mit
+   `-p 23 -s`. Der Server fragt einmal nach dem Passwort.
+3. Läuft ein ssh-agent: `ssh-add ~/.ssh/filedeck_<name>`, damit die Passphrase nicht bei jeder Verbindung
+   nötig ist.
+
+Vor jedem Schritt steht im Terminal ein Satz in der Sprache der App, was gleich passiert. Das Panel zeigt,
+bei welchem Schritt das Terminal ist (das Skript schreibt ihn in eine Statusdatei), und meldet Erfolg oder,
+woran es scheiterte. Am Ende wartet das Terminal auf Enter. Danach läuft die Diagnose von selbst erneut;
+der neue Schlüssel wird beim Speichern als `IdentityFile` übernommen. Passphrase und Passwort sieht FileDeck
+nie.
 
 **Speichern:** Wahl zwischen
 - *in FileDeck* (Vorgabe): `~/.config/filedeck/sources.toml`, ohne Geheimnisse;
@@ -100,6 +112,27 @@ Storage Boxen lautet der Befehl `ssh-copy-id -p 23 -s`. Danach läuft die Diagno
    und prüft dann erneut. Ein Terminal ist nicht nötig.
 3. Startordner wählen, Vorgabe `/my-files`. Die übrigen Bereiche (`/shared-with-me`, `/trash` …) sind
    als Unterordner der Quelle erreichbar. Einzelheiten zum CLI: `docs/proton-cli.md`.
+
+### 3.3 rclone-Speicher (D36)
+
+FileDeck legt keine Zugangsdaten an (D29). Der Assistent fragt nach dem Typ (Google Drive, OneDrive, Dropbox,
+S3 wie Hetzner Object Storage, WebDAV/Nextcloud, anderer) und einem Namen, zeigt den passenden Befehl
+(`rclone config create <name> <typ>` oder `rclone config`) und startet ihn auf Wunsch geführt im Terminal,
+mit derselben Führung wie beim Schlüssel. Bei Diensten mit Browser-Anmeldung öffnet rclone den Browser.
+Sobald das Remote in `rclone.conf` steht (FileDeck beobachtet die Datei), bietet das Panel „Öffnen“ an.
+Eine abgelaufene Anmeldung repariert `rclone config reconnect <name>:` im Terminal. Fehlt `rclone`, zeigt
+das Panel den Weg zur Installation.
+
+### 3.4 Lokaler Ordner (D38)
+
+Ein beliebiger Ordner wird über die Ordnerwahl (D39) eine eigene Quelle unter „Lokal“, gespeichert in
+`sources.toml`.
+
+### 3.5 Prüfen und reparieren
+
+Jede Server-Quelle hat im Kontextmenü „Prüfen und reparieren …“: dasselbe Panel mit der Diagnosekette für
+diese Quelle, den Knöpfen zur Abhilfe und dem Schlüssel-Einrichten. Eigene Server lassen sich dort auch
+bearbeiten und entfernen.
 
 ## 4. Konfiguration auf der Platte
 

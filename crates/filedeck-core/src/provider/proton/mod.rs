@@ -132,6 +132,7 @@ impl StorageProvider for ProtonProvider {
             dir_size: true,
             checksum: false,
             terminal: false,
+            versions: true,
         }
     }
 
@@ -211,6 +212,21 @@ impl StorageProvider for ProtonProvider {
             }
             DeleteMode::Trash => None,
         };
+        // The trash finds a node by its name only, and the same name may be there several times
+        // (earlier deletions): give the node a name of its own first, so the one delete reaches it
+        let mut at = at.clone();
+        if let (Some(uid), Some(parent)) = (&uid, at.parent()) {
+            let own = format!(".filedeck-delete-{}", uid.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect::<String>());
+            let renamed = child(&parent, &own);
+            if self
+                .call(args(["filesystem", "rename"]).into_iter().chain([at.as_str().into(), own.as_str().into()]).collect(), &at)
+                .await
+                .is_ok()
+            {
+                at = renamed;
+            }
+        }
+        let at = &at;
         self.call(args(["filesystem", "trash"]).into_iter().chain([at.as_str().into()]).collect(), at).await?;
         if let Some(uid) = uid {
             // In the trash the CLI wants the name; the UID only where the name is not readable or
@@ -291,11 +307,17 @@ impl StorageProvider for ProtonProvider {
         check_name(name)?;
         let mut name = name.to_owned();
         let mut strategy = "skip";
-        if self.exists(&child(parent, &node::escape(&name))).await? {
+        let existing = match self.info(&child(parent, &node::escape(&name))).await {
+            Ok(e) => Some(e),
+            Err(e) if e.is(ErrorKind::NotFound) => None,
+            Err(e) => return Err(e),
+        };
+        if let Some(existing) = existing {
             match on_conflict {
                 Conflict::Fail => return Err(exists_error(&name)),
-                // Replace: the old file goes into the Proton trash (docs/proton-cli.md)
-                Conflict::Overwrite => strategy = "replace",
+                // A file gets a new version, so the old one stays in its history; "replace" would
+                // put it into the Proton trash. Only a folder in the way is replaced (D35).
+                Conflict::Overwrite => strategy = if existing.kind == EntryKind::File { "create-new-revision" } else { "replace" },
                 Conflict::Rename => {
                     let taken: std::collections::HashSet<String> = self.list_all(parent).await?.into_iter().map(|e| e.name).collect();
                     name = (2..1000).map(|n| numbered_name(&name, n)).find(|n| !taken.contains(n)).ok_or_else(|| exists_error(&name))?;

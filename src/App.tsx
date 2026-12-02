@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { AskDialog, DeleteDialog, DragLabel, LockedPaneDialog, NoticeDialog, StatsDialog, TargetPicker, TransferConfirm } from "./components/Dialogs";
+import { Connect } from "./components/Connect";
+import { KeyBar } from "./components/KeyBar";
+import { AppPicker, AskDialog, DeleteDialog, DragLabel, LockedPaneDialog, NoticeDialog, StatsDialog, TargetPicker, TransferConfirm } from "./components/Dialogs";
 import { ContextMenu } from "./components/ContextMenu";
 import { Deck } from "./components/Deck";
 import { Divider } from "./components/Divider";
@@ -87,7 +89,10 @@ export default function App() {
         <Divider side="left" width={layout.sources} onWidth={(w) => change({ sources: clamp(w, LIMITS.sources) })} onReset={() => change({ sources: LIMITS.sources.standard })} />
       )}
       {compactSources && <div className="w-px shrink-0 bg-line" />}
-      <Deck tabs={tabs} />
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <Deck tabs={tabs} />
+        <KeyBar />
+      </div>
       {transfersOpen && (
         <Divider
           side="right"
@@ -116,6 +121,8 @@ export default function App() {
       <NoticeDialog />
       <StatsDialog />
       <TargetPicker />
+      <AppPicker />
+      <Connect />
       <AskDialog />
       <DragLabel />
     </div>

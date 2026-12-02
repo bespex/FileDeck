@@ -233,6 +233,7 @@ impl StorageProvider for RcloneProvider {
             dir_size: true,
             checksum: false,
             terminal: false,
+            versions: false,
         }
     }
 

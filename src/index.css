@@ -142,6 +142,13 @@
 [data-sx-structure="lines"] .fd-pane::after {
   box-shadow: none;
 }
+/* The Deck bar stands between the panes in the colour of the ground around the panes, one tone with the gap beside it. It
+   reaches over the gaps beside it (negative margin), so its footprint stays what it was. */
+.fd-deck-bar {
+  width: calc(36px + 2 * var(--fd-deck-gap));
+  margin-inline: calc(var(--fd-deck-gap) * -1);
+  background: var(--sx-surface, var(--sx-panel));
+}
 [data-sx-structure="lines"] .fd-deck-bar {
   border-inline: 1px solid var(--sx-divider);
 }
@@ -225,6 +232,22 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+/* The accent of the active pane: strongest in the middle, gone at the rim, like the light along the pane's edge */
+.fd-active-line {
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in oklab, var(--color-accent) 70%, transparent) 18%,
+    color-mix(in oklab, var(--color-accent) 70%, transparent) 82%,
+    transparent
+  );
+}
+
+/* The list of a pane shows its focus by the cursor row and the accent line of its path bar, not by a ring */
+[data-pane]:focus-visible {
+  outline: none;
 }
 
 sx-appearance::part(label) {

@@ -1,7 +1,7 @@
 // What floats over the window: a context menu, a confirmation, the target picker, the label beside the
 // pointer while dragging (docs/gestaltung.md, "Drag & Drop").
 
-import type { FileEntry } from "../backend";
+import type { FileEntry, Role } from "../backend";
 import type { Moving, Side } from "./deck";
 import { store } from "./store";
 
@@ -23,10 +23,16 @@ export interface UiState {
   menu: { x: number; y: number; items: MenuEntry[] } | null;
   /** Delete: which entries in which pane, for good or into the trash. */
   confirmDelete: { side: Side; items: FileEntry[]; permanent: boolean } | null;
-  /** F5 / Shift+F5: say where it goes, Enter starts (D14). */
+  /** F5 / F6: say where it goes, Enter starts (D35). */
   confirmTransfer: { side: Side; move: boolean; label: string } | null;
   /** Ctrl+Shift+C / X: choose the target (sources and their recent folders). */
   picker: { side: Side; move: boolean } | null;
+  /** "View with … / Edit with …": choose the program for this kind of file (D35). */
+  openWith: { side: Side; entry: FileEntry; role: Role } | null;
+  /** The assistant "Connect source" (M7): a new server (perhaps with pasted text), or check and repair a source. */
+  connect: { text?: string } | { repair: string } | null;
+  /** The source whose name is being edited in the source bar. */
+  renameSource: string | null;
   /** A locked pane was asked to open another source: where else, or unlock (D27). */
   lockedPane: { side: Side; source: string } | null;
   /** Folder statistics are shown for this folder. */
@@ -37,7 +43,7 @@ export interface UiState {
   dragLabel: { target: string; move: boolean; x: number; y: number } | null;
 }
 
-export const uiStore = store<UiState>({ menu: null, confirmDelete: null, confirmTransfer: null, picker: null, lockedPane: null, stats: null, notice: null, dragLabel: null });
+export const uiStore = store<UiState>({ menu: null, confirmDelete: null, confirmTransfer: null, picker: null, openWith: null, connect: null, renameSource: null, lockedPane: null, stats: null, notice: null, dragLabel: null });
 
 export const closeMenu = () => uiStore.set((s) => (s.menu ? { ...s, menu: null } : s));
 
@@ -73,3 +79,10 @@ export function showDragLabel(target: string, move: boolean, x: number, y: numbe
 }
 
 export const DRAG_TYPE = "application/x-filedeck";
+/** A source dragged from the source bar onto a pane opens there (D40). */
+export const SOURCE_DRAG_TYPE = "application/x-filedeck-source";
+/** The source being dragged, so the panes can show where it would open. */
+export const sourceDragStore = store<string | null>(null);
+
+/** The key bar under the Deck (D35); a setting, on by default. */
+export const keybarStore = store<boolean>(true);

@@ -3,6 +3,7 @@
 //! reaches the window as event `source_status`.
 
 use crate::App;
+use crate::apps::{self, Role};
 use filedeck_core::ask::Resolution;
 use filedeck_core::open::{OPENED, ProviderSource};
 use filedeck_core::opened::OpenedFile;
@@ -10,6 +11,7 @@ use filedeck_core::provider::{Capabilities, StorageProvider};
 use filedeck_core::stats::DirStats;
 use filedeck_core::transfer::{Endpoint, JobInfo, JobKind, JobRequest};
 use filedeck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, Progress, SourceId};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, State};
@@ -132,8 +134,9 @@ pub struct FetchProgress {
     total: Option<u64>,
 }
 
-/// Opens with the default application. A remote file is copied into the cache first and watched
-/// (D16); returns whether it was such a copy. The copy reports through `progress` and stops with
+/// Opens a file in the program for `role` (D35). A remote file is copied into the cache first
+/// (D16); returns whether it was such a copy. Viewing is a plain copy; an edited one is watched, so
+/// the window can offer "changed – upload?". The copy reports through `progress` and stops with
 /// `open_entry_cancel`; `job` is the window's number for this run.
 #[tauri::command]
 pub async fn open_entry(
@@ -141,19 +144,39 @@ pub async fn open_entry(
     handle: AppHandle,
     id: SourceId,
     at: Locator,
+    role: Role,
     job: u64,
     progress: Channel<FetchProgress>,
 ) -> Result<bool, Error> {
     let p = provider(&app, &handle, &id).await?;
-    let open = |path: &std::path::Path| {
-        handle
-            .opener()
-            .open_path(path.to_string_lossy(), None::<&str>)
-            .map_err(|e| Error::new(ErrorKind::Unsupported, e.to_string()).hint("No application opens this file.", &[]))
+    let open = |path: PathBuf| {
+        let handle = handle.clone();
+        async move {
+            let failed = |m: String| Error::new(ErrorKind::Unsupported, m).hint("No application opens this file.", &[]);
+            let by_role = tokio::task::spawn_blocking({
+                let path = path.clone();
+                move || apps::open(&path, role)
+            })
+            .await
+            .map_err(|e| failed(e.to_string()))?
+            .map_err(failed)?;
+            if !by_role {
+                handle.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| failed(e.to_string()))?;
+            }
+            Ok::<(), Error>(())
+        }
     };
     if p.capabilities().local_paths {
-        open(std::path::Path::new(at.as_str()))?;
+        open(PathBuf::from(at.as_str())).await?;
         return Ok(false);
+    }
+    let key = format!("{id}|{at}");
+    // A copy with a change not uploaded yet is the user's work: never fetch over it, open it
+    if let Some(f) = app.opened.get(&key)
+        && f.changed
+    {
+        open(f.local).await?;
+        return Ok(true);
     }
     let entry = p.stat(&at).await?;
     let local = app.opened.place(&id, &at, &entry.name)?;
@@ -173,18 +196,35 @@ pub async fn open_entry(
     let got = p.download(&at, &local, report, token).await;
     app.fetches.lock().unwrap_or_else(|e| e.into_inner()).remove(&job);
     got?;
-    let key = format!("{id}|{at}");
-    app.opened.watch(OpenedFile {
-        key,
-        source: id.clone(),
-        locator: at.clone(),
-        name: entry.name.clone(),
-        local: local.clone(),
-        remote_modified: entry.modified,
-        changed: false,
-    })?;
-    open(&local)?;
+    if role == Role::Edit {
+        app.opened.watch(OpenedFile {
+            key,
+            source: id.clone(),
+            locator: at.clone(),
+            name: entry.name.clone(),
+            local: local.clone(),
+            remote_modified: entry.modified,
+            changed: false,
+        })?;
+    }
+    open(local).await?;
     Ok(true)
+}
+
+/// The programs for a file kind: `path` is given for local files, so the content can tell the type.
+#[tauri::command]
+pub async fn file_apps(name: String, path: Option<String>) -> Result<apps::FileApps, Error> {
+    tokio::task::spawn_blocking(move || apps::for_file(&name, path.as_deref().map(std::path::Path::new)))
+        .await
+        .map_err(|e| Error::new(ErrorKind::Io, e.to_string()))
+}
+
+#[tauri::command]
+pub async fn choose_file_app(name: String, role: Role, app: Option<String>) -> Result<(), Error> {
+    tokio::task::spawn_blocking(move || apps::choose(&name, role, app))
+        .await
+        .map_err(|e| Error::new(ErrorKind::Io, e.to_string()))?
+        .map_err(|e| Error::new(ErrorKind::Io, e))
 }
 
 #[tauri::command]

@@ -6,7 +6,7 @@ Ziel: Ein Linux-Dateibrowser (Tauri 2, Rust, React, be spex kit), der lokale Pfa
 Proton Drive in einer 3-Zonen-Oberfläche vereint, sich weitgehend selbst einrichtet und Transfers
 zwischen allen Quellen verlässlich ausführt.
 Umfang: `docs/briefing.md` · Architektur: `docs/architektur.md` · Gestaltung: `docs/gestaltung.md` · Einrichtung: `docs/einrichtung.md` · Entscheidungen: `docs/ENTSCHEIDUNGEN.md` · Modellwahl: `docs/modellwahl.md`
-Stand: 2026-12-01
+Stand: 2026-12-02
 
 ## M1: Gerüst, Datenmodell, lokaler Provider, Gestaltungsbasis
 Status: erledigt
@@ -66,16 +66,44 @@ Voraussetzung: M6b
 
 Prüfung: Google Drive in der Quellenleiste; eine Datei von lokal nach Google Drive, von dort nach Proton und zurück kopiert; Vertrag grün gegen rclone mit lokalem Remote.
 
-## M7: Ersteinrichtung und Verbindungsassistent
-Status: offen
-Ziel: Beim ersten Start steht eine brauchbare Quellenleiste ohne Handarbeit bereit, und eine neue Quelle lässt sich geführt anbinden.
-Voraussetzung: M3, M4, M6b
+## M6d: Commander-Bedienung und Öffnen mit
+Status: erledigt
+Ergebnis: Bedienung nach D35 (F3 Ansehen, F4 Bearbeiten, F5/F6, F9, Strg+U, Strg+0–3, Strg+N) mit Tastenzeile, „Öffnen mit“ je Dateiart wie in CodeDeck, Überschreiben in Proton als neue Version; in der echten App vom Nutzer geprüft.
 
-- [ ] Willkommensfenster: Blöcke Lokal, Server, Cloud, Aussehen, mit „Erneut prüfen“ und Befehlen zum Kopieren
-- [ ] Assistent SSH als schwebendes Panel: ein Eingabefeld, Vorlage Hetzner Storage Box, sichtbare Diagnosekette
-- [ ] Schlüssel einrichten: `ssh-keygen` auf Knopfdruck, `ssh-copy-id`-Befehl, danach automatische Neudiagnose
-- [ ] Speichern in FileDeck oder in `~/.ssh/config`
-- [ ] Assistent Proton Drive: CLI-Pfad, Login mit Ausgabe im Panel, Startordner
+## M7: Assistent „Quelle anbinden“ für Server
+Status: in Arbeit
+Ziel: Ein neuer Server lässt sich über ein schwebendes Panel geführt anbinden, und eine Quelle mit Fehler lässt sich von dort prüfen und reparieren.
+Voraussetzung: M3, M6d
+
+- [x] Entscheidungen festhalten (D36–D39) und `docs/einrichtung.md` um Führung im Terminal, rclone und lokale Ordner ergänzen
+- [x] Panel „Quelle anbinden“: Knopf in der Quellenleiste, Strg+V von `user@host` in der Quellenleiste öffnet es vorbefüllt
+- [x] Eingabe: ein Feld mit Anzeige, was verstanden wurde; Einzelfelder aufklappbar; Vorlage Hetzner Storage Box; Host schon in der ssh-config → „Öffnen“
+- [x] Prüfen: Diagnosekette sichtbar, je Fehler Ursache, Abhilfe und ein Knopf, der hilft
+- [x] Schlüssel einrichten (D37): Schritte vorab im Panel erklärt, ein Terminal-Lauf mit erklärenden Texten (ssh-keygen, ssh-copy-id, ssh-add), Fortschritt im Panel, danach von selbst neu prüfen; Befehle auch zum Kopieren
+- [~] Speichern (in Arbeit: der Shell-Test beim Einschalten von „Shell-Befehle erlauben“ fehlt noch): Name, Startordner, „Shell-Befehle erlauben“ (D7) mit Test, in FileDeck oder `~/.ssh/config` mit Vorschau; danach im aktiven Pane öffnen
+- [x] Prüfen und reparieren: im Kontextmenü jeder Server-Quelle; eigene Server bearbeiten und entfernen
+- [~] In der echten App prüfen (in Arbeit: Nutzer bindet einen Server und eine Storage Box über das Panel an, mit echtem Terminal)
+
+Prüfung: Ein neuer Server und eine Storage Box mit Schlüssel-Einrichtung kommen nur über das Panel in die Quellenleiste; ein falscher Port endet mit verständlicher Ursache und Abhilfe.
+
+## M7b: Cloud und lokale Ordner anbinden
+Status: offen
+Ziel: Proton Drive, rclone-Speicher und eigene lokale Ordner lassen sich über dasselbe Panel geführt anbinden.
+Voraussetzung: M7
+
+- [ ] Typwahl im Panel: Server, Proton Drive, rclone-Speicher, lokaler Ordner
+- [ ] Proton Drive: CLI gefunden oder Pfad wählen (Dateiwahl, D39) bzw. Weg zur Installation, Anmeldung mit Ausgabe im Panel, Startordner
+- [ ] rclone (D36): Typ wählen, vorbereiteter Befehl, auf Wunsch geführt im Terminal; neues Remote wird erkannt und angeboten; abgelaufene Anmeldung über `rclone config reconnect` reparieren
+- [ ] Lokaler Ordner als eigene Quelle in `sources.toml` (D38), Ordnerwahl (D39)
+
+Prüfung: Proton Drive und ein neues rclone-Remote kommen ohne Doku in die Quellenleiste; eine abgelaufene Google-Anmeldung lässt sich aus FileDeck erneuern.
+
+## M7c: Ersteinrichtung und leere Zustände
+Status: offen
+Ziel: Beim ersten Start steht eine brauchbare Quellenleiste ohne Handarbeit bereit.
+Voraussetzung: M7b
+
+- [ ] Willkommensfenster: Blöcke Lokal, Server, Cloud, Aussehen mit Häkchen, Satz zum Schlüssel je Host, „Erreichbarkeit testen“, „Quellen übernehmen“ (Abgewähltes wird ausgeblendet); später unter Einstellungen → Einrichtung
 - [ ] Hilfreiche leere Zustände (ein Satz mit nächstem Schritt)
 
 Prüfung: Ein frisches Benutzerkonto kommt ohne Doku von „nichts“ zu einer Quellenleiste mit Home, einem SSH-Host und Proton Drive.
@@ -83,7 +111,7 @@ Prüfung: Ein frisches Benutzerkonto kommt ohne Doku von „nichts“ zu einer Q
 ## M8: Stabilisierung und Alltagstest
 Status: offen
 Ziel: FileDeck übersteht reale Störungen ohne Hänger, mit verständlichen Meldungen, und lässt sich installieren.
-Voraussetzung: M7
+Voraussetzung: M7c
 
 - [ ] Verbindungsabbruch während eines SSH-Transfers (Fehlerzustand, Retry setzt korrekt neu auf)
 - [ ] Langsames, hängendes oder abgemeldetes Proton-CLI (Timeouts, UI bleibt bedienbar)

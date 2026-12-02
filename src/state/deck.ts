@@ -166,12 +166,33 @@ export const reload = (side: Side) => {
 };
 
 /** Opens a source in a pane, in its start folder; the second pane appears if needed. */
+/**
+ * The last opening of a source that took a pane's place (D40): what the pane showed before, so a slip
+ * of the hand costs one click. Only the latest is kept; the note in the pane offers it for a while.
+ */
+export interface OpenUndo {
+  side: Side;
+  /** What the pane showed; null when it was empty (then undo empties it, or hides a new second pane). */
+  prev: { source: string; dir: string; locked: boolean } | null;
+  /** The second pane was hidden and appeared for this. */
+  wasSingle: boolean;
+  name: string;
+  /** Tells notes apart: the same source opened twice is a new note. */
+  seq: number;
+}
+export const undoStore = store<OpenUndo | null>(null);
+let undoSeq = 0;
+
 export async function openSource(side: Side, source: string, unlocked = false) {
   const p = pane(side);
   if (p.locked && p.source && p.source !== source && !unlocked) {
     uiStore.set((u) => ({ ...u, lockedPane: { side, source } }));
     return;
   }
+  const wasSingle = side === 1 && !deckStore.get().dual;
+  const prev = p.source && p.dir && p.source !== source ? { source: p.source, dir: p.dir, locked: p.locked } : null;
+  // Opening into an empty, visible pane loses nothing: no note for it
+  undoStore.set(prev || wasSingle ? { side, prev, wasSingle, name: sourceById(source)?.name ?? source, seq: ++undoSeq } : null);
   if (side === 1) deckStore.set((s) => ({ ...s, dual: true }));
   setActive(side);
   patch(side, { source, dir: null, entries: [], error: null, loading: true, selected: [] });
@@ -181,6 +202,19 @@ export async function openSource(side: Side, source: string, unlocked = false) {
   } catch (e) {
     patch(side, { loading: false, error: e as CoreError });
   }
+}
+
+/** Gives the pane back what it showed before the last opening of a source (D40). */
+export function undoOpen() {
+  const u = undoStore.get();
+  if (!u) return;
+  undoStore.set(null);
+  if (u.prev) {
+    patch(u.side, { source: u.prev.source, locked: u.prev.locked, dir: null, entries: [], error: null, loading: true, selected: [] });
+    void load(u.side, u.prev.source, u.prev.dir);
+  } else patch(u.side, { source: null, dir: null, entries: [], error: null, loading: false, selected: [] });
+  if (u.wasSingle) setDual(false);
+  else setActive(u.side);
 }
 
 export function navigate(side: Side, dir: string) {
@@ -222,11 +256,11 @@ const stoppers = new Map<string, () => void>();
 /** Stops the copy of a file for "open with"; nothing is opened then. */
 export const cancelOpen = (key: string) => stoppers.get(key)?.();
 
-/** Enter: a folder opens in the pane, a file in its default application. A remote file is
- *  downloaded first; its row shows that after a quarter second (local files open at once, no flicker),
+/** Enter / double click / F3 (view) and F4 / middle click (edit, D35): a folder opens in the pane
+ *  (view only), a file in the program for the role. A remote file is downloaded first; its row shows that after a quarter second (local files open at once, no flicker),
  *  and the pane says how far it is and lets the user stop it. */
-export async function activate(side: Side, e: FileEntry) {
-  if (be.isDirLike(e)) return navigate(side, e.locator);
+export async function activate(side: Side, e: FileEntry, role: be.Role = "view") {
+  if (be.isDirLike(e)) return role === "view" ? navigate(side, e.locator) : undefined;
   const p = pane(side);
   if (!p.source) return;
   const key = busyKey(p.source, e.locator);
@@ -238,7 +272,7 @@ export async function activate(side: Side, e: FileEntry) {
     visible = true;
     publish();
   }, 250);
-  const { done, cancel } = be.openEntry(p.source, e.locator, (pr) => {
+  const { done, cancel } = be.openEntry(p.source, e.locator, role, (pr) => {
     state = { ...state, done: pr.done, total: pr.total ?? state.total };
     if (visible) publish();
   });
@@ -281,7 +315,7 @@ export function toggleLock(side: Side) {
   patch(side, (p) => ({ locked: !p.locked }));
 }
 
-/** Left and right change places (Ctrl+F3); the focus goes with its pane. */
+/** Left and right change places (Ctrl+U); the focus goes with its pane. */
 export function swap() {
   // A folder still loading would land in the wrong pane: stop both and load them again afterwards
   const loading = [pane(0).loading, pane(1).loading];
@@ -406,7 +440,7 @@ export interface Moving {
   locators: string[];
 }
 
-/** Copy or move the pane's targets into the other pane's folder (F5, Shift+F5). */
+/** Copy or move the pane's targets into the other pane's folder (F5, F6). */
 export function toOtherPane(side: Side, move: boolean) {
   const from = pane(side);
   const to = pane(other(side));

@@ -33,6 +33,9 @@ pub struct Capabilities {
     pub checksum: bool,
     /// A shell in a folder of the source can be had ("Terminal here", `shell_at`).
     pub terminal: bool,
+    /// Overwriting a file keeps the old one as an earlier version (the interface says so in the
+    /// conflict dialog).
+    pub versions: bool,
 }
 
 /// How to get a shell in a folder: run `command` (empty: the terminal's own shell) in `cwd`.

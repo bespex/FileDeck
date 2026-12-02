@@ -7,7 +7,8 @@ import * as deck from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
 import { useStore } from "../state/store";
 import { uiStore } from "../state/ui";
-import { hintText } from "./Pane";
+import { hintText, sourceCaps } from "./Pane";
+import * as be from "../backend";
 
 /** The frame of every dialog: one coloured surface per screen, the decision (rule 2). */
 function Frame({ title, children, onClose, wide }: { title: string; children: React.ReactNode; onClose: () => void; wide?: boolean }) {
@@ -62,6 +63,11 @@ function Key({ text, letter }: { text: string; letter: string }) {
 function ConflictDialog({ ask }: { ask: AskRequest & { question: { kind: "conflict" } } }) {
   const q = ask.question;
   const [forAll, setForAll] = useState(false);
+  // The target may be a source no pane has opened: ask for what it can do
+  const [versions, setVersions] = useState(!!sourceCaps[q.targetSource]?.versions);
+  useEffect(() => {
+    void be.sourceCapabilities(q.targetSource).then((c) => setVersions(c.versions)).catch(() => {});
+  }, [q.targetSource]);
   const choose = (resolution: "overwrite" | "skip" | "keepBoth") => reply(ask.id, { kind: "resolve", resolution, forAll });
   const labels = { overwrite: t("Overwrite"), skip: t("Skip"), keepBoth: t("Keep both") };
   // D14: Ü, S, B in German; O, S, K in English (both German words start with Ü)
@@ -96,6 +102,7 @@ function ConflictDialog({ ask }: { ask: AskRequest & { question: { kind: "confli
             </tr>
           </tbody>
         </table>
+        {!q.isDir && versions && <p className="mt-2 text-xs text-ink-3">{t("Overwriting keeps the old file as an earlier version.")}</p>}
         {q.isDir && <p className="mt-2 text-xs text-ink-3">{t("Overwriting a folder merges into it: files of the same name are replaced.")}</p>}
         {q.more > 0 && (
           <label className="mt-3 flex items-center gap-2 text-sm text-ink-2">
@@ -397,7 +404,7 @@ export function NoticeDialog() {
   );
 }
 
-/** F5 / Shift+F5: the target in one line, Enter starts (D14). */
+/** F5 / F6: the target in one line, Enter starts (D35). */
 export function TransferConfirm() {
   const { confirmTransfer: c } = useStore(uiStore);
   if (!c) return null;
@@ -474,6 +481,86 @@ export function TargetPicker() {
           >
             <span className="shrink-0 font-medium">{o.name}</span>
             <span className="truncate text-ink-3">{o.dir ? shortPath(o.dir, 46) : t("start folder")}</span>
+          </li>
+        ))}
+      </ul>
+    </Frame>
+  );
+}
+
+/** "View with … / Edit with …": the program for this kind of file, remembered, then it opens (D35, as in CodeDeck). */
+export function AppPicker() {
+  const { openWith: c } = useStore(uiStore);
+  const [apps, setApps] = useState<be.FileApps | null>(null);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const side = c?.side;
+  const entry = c?.entry;
+  useEffect(() => {
+    setApps(null);
+    setQuery("");
+    setIndex(0);
+    if (!c) return;
+    const local = !!sourceCaps[deck.pane(c.side).source ?? ""]?.localPaths;
+    void be.fileApps(c.entry.name, local ? c.entry.locator : null).then(setApps);
+  }, [side, entry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => {
+    if (!apps || !c) return [];
+    const current = apps[c.role];
+    const q = query.trim().toLowerCase();
+    // The type may bring every program that takes text/plain: the recommended ones come first
+    const rank = (a: be.App) => (current.chosen && current.app?.id === a.id ? 0 : a.used ? 1 : a.recommended ? 2 : 3);
+    const others = apps.candidates.filter((a) => a.id !== apps.system?.id && (!q || a.name.toLowerCase().includes(q)));
+    const sorted = others.map((a, i) => ({ a, i })).sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i).map(({ a }) => a);
+    const shown = q || apps.candidates.length <= 7 ? sorted : sorted.filter((a) => rank(a) < 3).slice(0, 6);
+    return [
+      { id: null as string | null, name: t("System default"), hint: apps.system?.name ?? t("none set"), on: !current.chosen },
+      ...shown.map((a) => ({ id: a.id as string | null, name: a.name, hint: "", on: current.chosen && current.app?.id === a.id })),
+    ];
+  }, [apps, query, c]);
+  if (!c) return null;
+  const close = () => uiStore.set((u) => ({ ...u, openWith: null }));
+  const pick = async (id: string | null) => {
+    try {
+      await be.chooseFileApp(c.entry.name, c.role, id);
+    } finally {
+      close();
+    }
+    void deck.activate(c.side, c.entry, c.role);
+  };
+  const title = c.role === "view" ? t("View {kind} with", { kind: apps?.kind ?? c.entry.name }) : t("Edit {kind} with", { kind: apps?.kind ?? c.entry.name });
+  return (
+    <Frame title={title} onClose={close} wide>
+      <input
+        data-autofocus
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setIndex(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") setIndex((i) => Math.min(rows.length - 1, i + 1));
+          else if (e.key === "ArrowUp") setIndex((i) => Math.max(0, i - 1));
+          else if (e.key === "Enter" && rows[index]) void pick(rows[index].id);
+          else return;
+          e.preventDefault();
+        }}
+        placeholder={apps ? t("Search all {n} programs", { n: apps.candidates.length }) : "…"}
+        className="mb-2 w-full rounded-sx-s border border-line bg-field px-2 py-1.5 text-sm text-ink outline-none focus:border-accent"
+      />
+      <p className="mb-1 px-2 text-xs text-ink-3">{t("Remembered for this kind of file.")}</p>
+      <ul role="listbox" className="max-h-[50vh] overflow-y-auto">
+        {rows.map((r, i) => (
+          <li
+            key={r.id ?? "system"}
+            role="option"
+            aria-selected={i === index}
+            onClick={() => void pick(r.id)}
+            className={`flex cursor-default gap-2 rounded-sx-s px-2 py-1.5 text-sm ${i === index ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-overlay-hover"}`}
+          >
+            <span className="w-4 shrink-0">{r.on ? "✓" : ""}</span>
+            <span className="shrink-0 font-medium">{r.name}</span>
+            <span className="truncate text-ink-3">{r.hint}</span>
           </li>
         ))}
       </ul>

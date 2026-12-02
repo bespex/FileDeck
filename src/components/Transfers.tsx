@@ -1,5 +1,5 @@
 import { ArrowLeftRight, ArrowRight, Check, PanelRightClose, RotateCw, Upload, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as be from "../backend";
 import type { JobInfo } from "../backend";
 import { formatSize } from "../format";
@@ -26,7 +26,12 @@ function stateWord(job: JobInfo): { text: string; cls: string } {
 
 /** One job: what, from where to where, how far; details on demand (rule 3). */
 function JobRow({ job }: { job: JobInfo }) {
-  const [open, setOpen] = useState(false);
+  // A failed job shows what failed at once: the reason is what one wants to see
+  const [open, setOpen] = useState(job.state.state === "failed" && job.failed.length > 0);
+  const failedNow = job.state.state === "failed" && job.failed.length > 0;
+  useEffect(() => {
+    if (failedNow) setOpen(true);
+  }, [failedNow]);
   const word = stateWord(job);
   const live = job.state.state === "running" || job.state.state === "waiting";
   const known = job.bytesTotal > 0;
@@ -99,6 +104,30 @@ function JobRow({ job }: { job: JobInfo }) {
   );
 }
 
+/** The status line at the foot of the bar, as high as the key bar under the Deck: what is going on, in numbers. */
+function StatusLine({ jobs, busy }: { jobs: JobInfo[]; busy: number }) {
+  const failed = jobs.filter((j) => j.state.state === "failed").length;
+  const done = jobs.filter((j) => j.state.state === "done").length;
+  const parts = [
+    busy > 0 ? { text: t("{n} running", { n: busy }), cls: "text-info" } : null,
+    done > 0 ? { text: t("{n} done", { n: done }), cls: "" } : null,
+    failed > 0 ? { text: t("{n} failed", { n: failed }), cls: "text-danger" } : null,
+  ].filter((p) => p !== null);
+  return (
+    <div role="status" className="flex h-7 shrink-0 items-center gap-3 border-t border-line px-3 text-xs text-ink-3 select-none">
+      {parts.length === 0 ? (
+        <span>{t("Nothing running")}</span>
+      ) : (
+        parts.map((p) => (
+          <span key={p.text} className={p.cls}>
+            {p.text}
+          </span>
+        ))
+      )}
+    </div>
+  );
+}
+
 /** The transfer bar: open, or folded to a slim bar with symbol and badge – never to nothing. */
 export function Transfers({ open, onToggle, overlay }: { open: boolean; onToggle: () => void; overlay: boolean }) {
   const state = useStore(transfersStore);
@@ -120,11 +149,11 @@ export function Transfers({ open, onToggle, overlay }: { open: boolean; onToggle
     <aside aria-label={t("Transfers")} data-area="transfers" tabIndex={-1} className={`sx-chrome fd-side flex h-full min-w-0 flex-col text-ink outline-none ${overlay ? "fd-float" : ""}`}>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3">
         <span className="text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{t("Transfers")}</span>
-        {busy > 0 && <span className="text-xs text-info">{t("{n} running", { n: busy })}</span>}
         <span className="flex-1" />
         {finished && (
-          <button type="button" onClick={clearFinished} title={t("Clear finished")} aria-label={t("Clear finished")} className="rounded-sx-m p-1.5 text-ink-3 hover:bg-hover hover:text-ink">
-            <Check size={15} aria-hidden />
+          <button type="button" onClick={clearFinished} title={t("Remove everything that is finished from the list")} className="flex items-center gap-1 rounded-sx-m px-2 py-1 text-xs text-ink-2 hover:bg-hover hover:text-ink">
+            <Check size={13} aria-hidden />
+            {t("Clear finished")}
           </button>
         )}
         <button type="button" onClick={onToggle} title={t("Fold transfers")} aria-label={t("Fold transfers")} className="rounded-sx-m p-1.5 text-ink-2 hover:bg-hover hover:text-ink">
@@ -164,6 +193,7 @@ export function Transfers({ open, onToggle, overlay }: { open: boolean; onToggle
           </ul>
         )}
       </div>
+      <StatusLine jobs={state.jobs} busy={busy} />
     </aside>
   );
 }

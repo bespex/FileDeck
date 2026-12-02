@@ -270,7 +270,12 @@ fn main() {
                             std::fs::rename(&target, root.join("trash").join(uid_of(&target))).unwrap();
                         }
                         Some("rename") => target = unique(&parent, &name),
-                        Some("create-new-revision") => {}
+                        // The old content stays as an earlier version
+                        Some("create-new-revision") => {
+                            let versions = root.join("versions");
+                            std::fs::create_dir_all(&versions).unwrap();
+                            std::fs::copy(&target, versions.join(uid_of(&target))).unwrap();
+                        }
                         Some(other) => fail(1, &format!("Error: unknown strategy {other}")),
                     }
                 }

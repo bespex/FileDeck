@@ -43,7 +43,7 @@ herunterladen, Datei hochladen.
 - **Links – Quellenleiste:** dauerhaft sichtbar, gruppiert nach Lokal, Server (SSH), Cloud. Statusindikator je
   Quelle (Verbunden/Bereit, Nicht verbunden, Authentifizierungs-/CLI-Fehler). Klick öffnet links,
   Mittelklick rechts (D24).
-- **Mitte – Deck:** Single-/Dual-Pane umschaltbar (Button, F3). Editierbare Pfadleiste (Breadcrumbs),
+- **Mitte – Deck:** Single-/Dual-Pane umschaltbar (Button, F9). Editierbare Pfadleiste (Breadcrumbs),
   Dateiliste (Name, Größe, Änderungsdatum), Basis-Aktionen (Ordner erstellen, Umbenennen, Löschen,
   Öffnen mit System-Standardanwendung). Dezente Ladeanzeige je Pane.
 - **Rechts – Transfers & Status:** klappt bei laufenden Operationen auf oder zeigt ein Badge.

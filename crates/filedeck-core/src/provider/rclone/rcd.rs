@@ -110,6 +110,15 @@ impl Rcd {
             tokio::select! {
                 _ = cancel.cancelled() => {
                     let _ = self.call("job/stop", serde_json::json!({ "jobid": id }), QUICK).await;
+                    // job/stop answers before the job has ended; rclone removes its ".partial" file only
+                    // then. Waiting for the end (briefly) means a cancelled transfer leaves nothing behind
+                    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+                    while tokio::time::Instant::now() < deadline {
+                        match self.call("job/status", serde_json::json!({ "jobid": id }), QUICK).await {
+                            Ok(st) if st["finished"].as_bool() != Some(true) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+                            _ => break,
+                        }
+                    }
                     break Err(Error::cancelled());
                 }
                 _ = tokio::time::sleep(POLL) => {}

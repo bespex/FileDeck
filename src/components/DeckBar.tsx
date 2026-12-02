@@ -51,13 +51,13 @@ export function DeckBar({ deck, draggable }: { deck: React.RefObject<HTMLElement
     >
       {/* The height of the path bar (with the loading line under it) */}
       <div className="flex h-[42px] items-center">
-        <button type="button" onClick={() => setDual(!dual)} title={dual ? t("One pane (F3)") : t("Two panes (F3)")} aria-label={dual ? t("One pane (F3)") : t("Two panes (F3)")} className={button}>
+        <button type="button" onClick={() => setDual(!dual)} title={dual ? t("One pane (F9)") : t("Two panes (F9)")} aria-label={dual ? t("One pane (F9)") : t("Two panes (F9)")} className={button}>
           {dual ? <Square size={15} aria-hidden /> : <Columns2 size={15} aria-hidden />}
         </button>
       </div>
       {/* The height of the column heads */}
       <div className="flex h-7 items-center">
-        <button type="button" disabled={!dual} onClick={swap} title={t("Swap panes (Ctrl+F3)")} aria-label={t("Swap panes (Ctrl+F3)")} className={button}>
+        <button type="button" disabled={!dual} onClick={swap} title={t("Swap panes (Ctrl+U)")} aria-label={t("Swap panes (Ctrl+U)")} className={button}>
           <ArrowLeftRight size={15} aria-hidden />
         </button>
       </div>

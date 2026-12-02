@@ -37,7 +37,8 @@ Stand: 2026-11-30 · untersucht: `~/apps/proton-drive` (ELF-Binary, ca. 97 MB)
   FileDeck kennzeichnet sie und bietet sie nicht zum Transfer an.
 - **Interaktive Rückfragen:** Ohne Strategie fragt das CLI bei Konflikten nach und würde hängen.
   FileDeck übergibt daher **immer** `-f` und `-d` und schließt stdin. Der eigene Konfliktdialog
-  entscheidet vorher, und die Antwort wird so übersetzt: Überschreiben → `replace` (Upload) bzw.
+  entscheidet vorher, und die Antwort wird so übersetzt: Überschreiben → `create-new-revision` (Upload einer Datei: die alte
+  bleibt als Version, D35; `replace` nur, wenn ein Ordner im Weg ist, und legt die alte in den Papierkorb) bzw.
   `remove` (Download), Überspringen → `skip`, Beide behalten → `rename`. Für Ordner: `merge`.
 - **Anmeldestatus:** Es gibt keinen eigenen Befehl dafür. Geprüft wird mit `fs list -j /my-files`
   (Timeout 15 s); ein Fehler mit Anmeldebezug bedeutet „nicht angemeldet“. Den genauen Text halten

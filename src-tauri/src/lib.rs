@@ -1,6 +1,7 @@
 //! The Tauri side of FileDeck: thin, it only translates between the window and `filedeck-core`
 //! (docs/architektur.md, section 7).
 
+mod apps;
 mod deck;
 mod settings;
 
@@ -15,6 +16,7 @@ use filedeck_core::provider::StorageProvider;
 use filedeck_core::provider::proton::ProtonProvider;
 use filedeck_core::provider::sftp::diagnose::{self, DiagnoseOptions, StepReport};
 use filedeck_core::provider::sftp::keys::{self, KeyReport};
+use filedeck_core::provider::sftp::keysetup::{self, KeySetupPlan, KeySetupTexts};
 use filedeck_core::provider::sftp::{SshTarget, TargetSpec};
 use filedeck_core::secrets::SecretCache;
 use filedeck_core::sources::{Registry, SourceInfo};
@@ -90,6 +92,20 @@ enum AnswerIn {
     Cancel,
 }
 
+/// F12 in a development build: the web inspector (the window has no right-click menu of its own).
+/// A release build has none.
+#[tauri::command]
+fn toggle_devtools(window: tauri::WebviewWindow) {
+    #[cfg(debug_assertions)]
+    if window.is_devtools_open() {
+        window.close_devtools();
+    } else {
+        window.open_devtools();
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = window;
+}
+
 #[tauri::command]
 fn answer(app: State<'_, App>, id: u64, answer: AnswerIn) -> bool {
     let answer = match answer {
@@ -120,6 +136,8 @@ fn mark_seen(app: State<'_, App>, ids: Option<Vec<SourceId>>) -> Result<(), Erro
 async fn set_source_override(app: State<'_, App>, id: SourceId, change: Map<String, Value>) -> Result<(), Error> {
     // Only the fields sent change; the rest of what the user set stays
     let mut current = serde_json::to_value(app.sources.override_of(&id)).unwrap_or_default();
+    // A new name or hiding needs no new connection; dropping it would only cost a reconnect
+    let fresh = change.contains_key("shell") || change.contains_key("start");
     if let Value::Object(fields) = &mut current {
         for (k, v) in change {
             fields.insert(k, v);
@@ -128,8 +146,10 @@ async fn set_source_override(app: State<'_, App>, id: SourceId, change: Map<Stri
     let merged: Override = serde_json::from_value(current).map_err(|e| Error::new(ErrorKind::Protocol, e.to_string()))?;
     app.sources.set_override(&id, merged)?;
     // "Allow shell commands" and the start folder take effect with a fresh provider
-    app.providers.forget(&id).await;
-    app.watched.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+    if fresh {
+        app.providers.forget(&id).await;
+        app.watched.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+    }
     Ok(())
 }
 
@@ -192,6 +212,31 @@ enum DiagnoseTarget {
     },
 }
 
+/// The host behind a diagnosis target, and its alias where the ssh-config knows it.
+async fn resolve_target(app: &App, target: DiagnoseTarget) -> Result<(SourceId, SshTarget, Option<String>), Error> {
+    match target {
+        DiagnoseTarget::Source { id } => match app.sources.target(&id).await?.0 {
+            TargetSpec::Alias(alias) => Ok((id, SshTarget::resolve(&alias).await?, Some(alias))),
+            TargetSpec::Fixed(t) => Ok((id, *t, None)),
+        },
+        DiagnoseTarget::Input { name, input } => match &input.alias {
+            Some(alias) => Ok((SourceId::new(format!("ssh-new:{name}")), SshTarget::resolve(alias).await?, Some(alias.clone()))),
+            None => {
+                let t = SshTarget::from_parts(
+                    &name,
+                    &input.host,
+                    input.port,
+                    input.user.as_deref(),
+                    input.identity_file.as_deref(),
+                    input.proxy_jump.as_deref(),
+                )
+                .await?;
+                Ok((SourceId::new(format!("ssh-new:{name}")), t, None))
+            }
+        },
+    }
+}
+
 /// The diagnosis chain; every step comes through `steps` as it starts and ends.
 #[tauri::command]
 async fn diagnose(
@@ -201,34 +246,74 @@ async fn diagnose(
     check_shell: bool,
     steps: Channel<StepReport>,
 ) -> Result<bool, Error> {
-    let (id, t) = match target {
-        DiagnoseTarget::Source { id } => {
-            let t = target_of(&app, &id).await?;
-            (id, t)
-        }
-        DiagnoseTarget::Input { name, input } => {
-            let t = match &input.alias {
-                Some(alias) => SshTarget::resolve(alias).await?,
-                None => {
-                    SshTarget::from_parts(
-                        &name,
-                        &input.host,
-                        input.port,
-                        input.user.as_deref(),
-                        input.identity_file.as_deref(),
-                        input.proxy_jump.as_deref(),
-                    )
-                    .await?
-                }
-            };
-            (SourceId::new(format!("ssh-new:{name}")), t)
-        }
-    };
+    let (id, t, _) = resolve_target(&app, target).await?;
     let report = move |r: StepReport| {
         let _ = steps.send(r);
     };
     let options = DiagnoseOptions { write_test, check_shell };
     Ok(diagnose::diagnose(&id, &t, app.asks.clone(), &app.secrets, options, &report).await)
+}
+
+/// "Set up a key" (D37): what the run in the terminal will do, for the panel to show first.
+#[tauri::command]
+async fn key_setup_plan(app: State<'_, App>, target: DiagnoseTarget, name: String) -> Result<KeySetupPlan, Error> {
+    let (_, t, alias) = resolve_target(&app, target).await?;
+    Ok(keysetup::plan(&t, alias.as_deref(), &name, &app.paths.home))
+}
+
+/// Starts the run in a terminal; returns its job, whose step `key_setup_state` tells.
+#[tauri::command]
+async fn key_setup_start(app: State<'_, App>, target: DiagnoseTarget, name: String, texts: KeySetupTexts) -> Result<String, Error> {
+    let (_, t, alias) = resolve_target(&app, target).await?;
+    let plan = keysetup::plan(&t, alias.as_deref(), &name, &app.paths.home);
+    let dir = terminal_dir(&app);
+    std::fs::create_dir_all(&dir)?;
+    // Status files of earlier runs (the scripts remove themselves): gone after a day
+    if let Ok(old) = std::fs::read_dir(&dir) {
+        let day = std::time::Duration::from_secs(86_400);
+        for f in old.flatten() {
+            if f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > day)) {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+    // A name of its own for the script and status file: the time in nanoseconds is enough here
+    let job = format!("k{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    let status = dir.join(format!("{job}.status"));
+    let script = dir.join(format!("{job}.sh"));
+    // Written before the terminal starts: "waiting" until the script runs
+    std::fs::write(&status, "waiting")?;
+    std::fs::write(&script, keysetup::script(&t, alias.as_deref(), &plan, &texts, &status))?;
+    let shell =
+        filedeck_core::provider::ShellAt { cwd: Some(app.paths.home.clone()), command: vec!["sh".into(), script.display().to_string()] };
+    let choice = app.config.all().get("terminal").and_then(|v| v.as_str()).map(str::to_owned);
+    tauri::async_runtime::spawn_blocking(move || filedeck_core::terminal::launch(choice.as_deref(), &shell))
+        .await
+        .map_err(|e| Error::new(ErrorKind::Io, e.to_string()))??;
+    Ok(job)
+}
+
+/// Where the run is: `waiting`, `keygen`, `copy`, `agent`, `done` or `failed:<step>`.
+#[tauri::command]
+fn key_setup_state(app: State<'_, App>, job: String) -> Result<String, Error> {
+    if !job.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(Error::new(ErrorKind::InvalidName, job));
+    }
+    Ok(std::fs::read_to_string(terminal_dir(&app).join(format!("{job}.status"))).unwrap_or_default())
+}
+
+/// Scripts and status files of runs in a terminal (key setup), in FileDeck's cache.
+fn terminal_dir(app: &App) -> std::path::PathBuf {
+    app.paths.cache_dir.join("terminal")
+}
+
+/// Changes an own server; it reconnects with the new data.
+#[tauri::command]
+async fn update_server(app: State<'_, App>, id: SourceId, server: OwnServer) -> Result<(), Error> {
+    app.sources.update_own(&id, server)?;
+    app.providers.forget(&id).await;
+    app.watched.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -352,6 +437,7 @@ pub fn run() {
             ui_state,
             set_ui_state,
             answer,
+            toggle_devtools,
             sources,
             mark_seen,
             set_source_override,
@@ -362,6 +448,10 @@ pub fn run() {
             check_keys,
             parse_connection_input,
             diagnose,
+            key_setup_plan,
+            key_setup_start,
+            key_setup_state,
+            update_server,
             ssh_config_preview,
             ssh_config_append,
             proton_status,
@@ -382,6 +472,8 @@ pub fn run() {
             deck::rename_entry,
             deck::delete_entries,
             deck::open_entry,
+            deck::file_apps,
+            deck::choose_file_app,
             deck::upload_opened,
             deck::keep_opened,
             deck::opened_changed,

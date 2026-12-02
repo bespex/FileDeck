@@ -7,10 +7,10 @@ import "./theme";
 import { inTauri } from "./backend";
 import * as deckState from "./state/deck";
 import { transfersStore } from "./state/transfers";
-import { uiStore } from "./state/ui";
+import { sourceDragStore, uiStore } from "./state/ui";
 
 // The preview only: the states readable from outside, for tools/shot.mjs `eval:`
-if (!inTauri) Object.assign(window, { fd: { deck: deckState, transfers: transfersStore, ui: uiStore } });
+if (!inTauri) Object.assign(window, { fd: { deck: deckState, transfers: transfersStore, ui: uiStore, sourceDrag: sourceDragStore } });
 
 // The right mouse button belongs to FileDeck (context menus come with M6), not to the web view's menu
 // with Reload and Inspect. Text fields keep theirs; Shift + right click still opens it for developers.

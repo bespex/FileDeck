@@ -101,13 +101,14 @@ rclone der Dienst („Google Drive“). Stimmt etwas nicht, steht dort stattdess
 „Anmeldung nötig“ (Warnung), „Nicht erreichbar“ (Fehler), „Verbinde …“ (läuft). Lokale Quellen und Proton Drive
 haben keine zweite Zeile.
 
-**Welche Quelle ist offen (D34):** Die Quelle im aktiven Pane trägt einen Balken in der Akzentfarbe und einen
-getönten Grund, die im anderen Pane einen leisen Balken. Der Akzent heißt „hier bin ich“; „läuft“ bleibt `info`
-(Regel 2).
+**Welche Quelle ist offen (D34, D41):** Jede offene Quelle trägt denselben getönten Grund. Rechtsbündig steht
+je Pane eine Zahl im Kreis: 1 für das linke, 2 für das rechte Pane, bei derselben Quelle in beiden Panes beide.
+Die Zahl des aktiven Panes ist in der Akzentfarbe gefüllt, die andere nur umrandet. Der Akzent heißt „hier bin
+ich“; „läuft“ bleibt `info` (Regel 2). In der schmalen Leiste bleibt nur der Grund.
 
 **Deck-Leiste (D25):** eine schmale senkrechte Leiste im Ton der Quellenleiste, bei einem Pane rechts davon, bei
-zweien dazwischen. Sie trägt, was beide Panes betrifft: oben auf Höhe der Pfadleiste ein/zwei Panes (F3),
-auf Höhe der Spaltenköpfe Tauschen (Strg+F3), darunter nach einem Strich versteckte Dateien (Strg+H, für
+zweien dazwischen. Sie trägt, was beide Panes betrifft: oben auf Höhe der Pfadleiste ein/zwei Panes (F9),
+auf Höhe der Spaltenköpfe Tauschen (Strg+U), darunter nach einem Strich versteckte Dateien (Strg+H, für
 beide Panes gleich). Ihr freier Platz ist ein Griff: Ziehen verschiebt die Teilung (Doppelklick: hälftig),
 bei einem Pane zieht es ab 40 px ein zweites heraus. Jedes Pane behält in seiner Pfadleiste nur, was es
 allein betrifft: Schloss (D27), Strich, neuer Ordner, neue Datei, Strich, neu laden.
@@ -160,6 +161,12 @@ nur der Ordner, öffnet es den Startordner der Quelle.
 - Innerhalb derselben Quelle wird serverseitig verschoben oder kopiert, ohne Umweg über die Platte.
 - Alles, was Ziehen kann, geht auch per Tastatur (siehe „Tastatur“).
 
+### Quelle auf ein Pane ziehen (entschieden, D40)
+
+Eine Quelle aus der Quellenleiste lässt sich auf ein Pane ziehen und öffnet dort. Während des Ziehens zeigen
+gestrichelte Flächen, wo sie landet: bei zwei Panes je Pane, bei einem Pane „Links öffnen“ und „Rechts öffnen“
+(die rechte Hälfte lässt das zweite Pane erscheinen). Danach bietet der Hinweis am Fuß des Panes „Rückgängig“.
+
 ### Drop auf die Quellenleiste (entschieden, D4)
 
 Eine Quelle in der Quellenleiste ist kein Ordner, sondern ein ganzer Speicher. Ein Drop darauf braucht deshalb ein
@@ -173,28 +180,35 @@ Zielverzeichnis, das man in dem Moment nicht sieht. Vorschlag:
 3. Ist die Quelle nicht verbunden, startet der Drop die Verbindung. Der Transfer wartet in der
    Warteschlange, bis sie steht.
 
-## Tastatur (entschieden, D14)
+## Tastatur (entschieden, D35; ersetzt D14)
 
 Ziel: Jede Funktion ist ohne Maus erreichbar, auch Transfers. Kürzel folgen den Gewohnheiten von
 Zwei-Fenster-Dateimanagern und von GNOME.
 
 | Zweck | Taste |
 |---|---|
-| Bereich wechseln: Quellenleiste, linkes Pane, rechtes Pane, Transfers | F6 / Shift+F6 im Kreis; Tab wechselt zwischen den Panes |
-| In der Liste bewegen, öffnen, eine Ebene hoch | Pfeiltasten, Pos1/Ende, Enter, Rücktaste |
+| Bereich: Quellenleiste (Fokus auf die offene Quelle, dann Pfeiltasten, Enter und F2 zum Umbenennen), linkes Pane, rechtes Pane, Transfers (Fokus auf den ersten Job: Pfeiltasten, Entf, R) | Strg+0, Strg+1, Strg+2 (nur wenn sichtbar), Strg+3; Strg+Tab / Strg+Shift+Tab im Kreis; Tab wechselt zwischen den Panes |
+| In der Liste bewegen, eine Ebene hoch | Pfeiltasten, Pos1/Ende, Rücktaste |
 | Auswählen | Shift+Pfeil (Bereich), Strg+Leertaste (einzeln umschalten), Strg+A (alle) |
 | Pfadleiste bearbeiten | Strg+L |
-| **Kopieren ins andere Pane** | F5 |
-| **Verschieben ins andere Pane** | Shift+F5 |
-| **Kopieren nach … / Verschieben nach …** | Strg+Shift+C / Strg+Shift+X: Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf der Quellenleiste (D4); Ordner per Pfeiltasten, Enter bestätigt |
+| **Ansehen** (Ordner: hineingehen) | Enter, F3, Doppelklick: Programm für Ansehen, je Dateiart wählbar |
+| **Bearbeiten** | F4, Mittelklick: Programm für Bearbeiten, je Dateiart wählbar |
+| **Kopieren / Verschieben ins andere Pane** | F5 / F6 |
+| **Kopieren nach … / Verschieben nach …** | Shift+F5 / Shift+F6 (auch Strg+Shift+C / Strg+Shift+X): Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf der Quellenleiste (D4); Ordner per Pfeiltasten, Enter bestätigt |
 | Zwischenablage | Strg+C / Strg+X, dann Strg+V im Ziel-Pane oder auf einer Quelle in der Quellenleiste (in deren zuletzt geöffneten Ordner, wie D4) |
-| Umbenennen, Ordner anlegen, Datei anlegen, Löschen | F2, F7, Shift+F4, Entf (Papierkorb, wo es einen gibt; D8), Shift+Entf (endgültig, mit Bestätigung) |
-| Single/Dual-Pane, Panes tauschen | F3, Strg+F3 |
+| Umbenennen, Ordner anlegen, Neu (Menü: Ordner, leere Datei), Löschen | F2, F7, Strg+N, Entf (Papierkorb, wo es einen gibt; D8), Shift+Entf (endgültig, mit Bestätigung) |
+| Zweites Pane ein/aus, Panes tauschen | F9, Strg+U |
 | Versteckte Dateien (beide Panes) | Strg+H |
-| Quelle öffnen | in der Quellenleiste Enter oder Klick (links), Strg+Enter oder Mittelklick (rechts, D24) |
+| Quelle öffnen | in der Quellenleiste Enter oder Doppelklick (links), Strg+Enter oder Mittelklick (rechts); ein Klick wählt nur aus; Quelle auf ein Pane ziehen (D40) |
+| Öffnen einer Quelle rückgängig | Strg+Z, solange der Hinweis „… geöffnet · Rückgängig“ zu sehen ist (D40) |
 | Transfers | im Bereich Transfers: Pfeiltasten, Entf bricht ab, R wiederholt |
+| Web-Inspektor (nur Entwicklungsbuild) | F12 |
 | Dialoge | Enter bestätigt die Vorgabe, Esc bricht ab; im Konfliktdialog unterstrichene Buchstaben (Ü, S, B) und „für alle“ mit Leertaste |
 
+**Tastenzeile (D35):** unter dem Deck eine Zeile mit den wichtigsten Tasten (F2 bis F9, Entf); mit Shift oder Strg
+zeigt sie die Varianten, jede Taste ist auch ein Knopf. Sie lässt sich in den Einstellungen abschalten und fehlt
+in Fenstern unter 520 px Höhe; was nicht in die Zeile passt, entfällt ganz.
+
 Vor dem Start zeigt jede Tastatur-Aktion dieselbe Zielangabe wie die Marke beim Ziehen („Kopieren nach
-hetzner-box: /backups/2026“). Bei F5/Shift+F5 erscheint sie als kurze Bestätigung, die Enter auslöst.
+hetzner-box: /backups/2026“). Bei F5/F6 und Shift+F5/F6 erscheint sie als kurze Bestätigung, die Enter auslöst.
 Fokus ist immer sichtbar: Fokusring in der Akzentfarbe, das aktive Pane mit Akzentstrich.

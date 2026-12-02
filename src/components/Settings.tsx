@@ -3,6 +3,8 @@ import { setSetting, settings } from "../backend";
 import { X } from "lucide-react";
 import "@bespex/themes/appearance";
 import type { Appearance } from "@bespex/themes";
+import { useStore } from "../state/store";
+import { keybarStore } from "../state/ui";
 import { choice, lang, setLang, t, type LangChoice } from "../i18n";
 import { AXES_USED, setAppearance, useAppearance } from "../theme";
 
@@ -41,6 +43,24 @@ function TerminalSetting() {
       />
       <p className="mt-1 text-xs text-ink-3">{t("Program for “Open terminal here”. Empty: $TERMINAL, else the first one found.")}</p>
     </div>
+  );
+}
+
+/** The key bar under the Deck (D35). */
+function KeyBarSetting() {
+  const on = useStore(keybarStore);
+  return (
+    <label className="flex items-center gap-2 text-sm text-ink-2">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          keybarStore.set(e.target.checked);
+          void setSetting("keybar", e.target.checked);
+        }}
+      />
+      {t("Show the key bar under the files")}
+    </label>
   );
 }
 
@@ -93,6 +113,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{t("Appearance")}</h3>
             <AppearancePicker />
           </div>
+          <KeyBarSetting />
           <TerminalSetting />
         </div>
       </section>

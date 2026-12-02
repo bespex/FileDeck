@@ -36,7 +36,7 @@ pub enum Origin {
     #[serde(rename_all = "camelCase")]
     SshHost { alias: String, hostname: Option<String>, user: Option<String>, port: Option<u16>, file: String, line: usize },
     #[serde(rename_all = "camelCase")]
-    OwnServer { hostname: String, user: Option<String>, port: u16 },
+    OwnServer { hostname: String, user: Option<String>, port: u16, identity_file: Option<String>, proxy_jump: Option<String> },
     /// Was in ~/.ssh/config and is not any more: stays until the user removes it.
     Gone,
     /// Proton Drive through its CLI.
@@ -206,7 +206,13 @@ impl Registry {
                 id.clone(),
                 s.name.clone(),
                 Group::Server,
-                Origin::OwnServer { hostname: s.hostname.clone(), user: s.user.clone(), port: s.port },
+                Origin::OwnServer {
+                    hostname: s.hostname.clone(),
+                    user: s.user.clone(),
+                    port: s.port,
+                    identity_file: s.identity_file.clone(),
+                    proxy_jump: s.proxy_jump.clone(),
+                },
             );
         }
         if let Some(cli) = &inner.proton {
@@ -316,6 +322,16 @@ impl Registry {
         let id = SourceId::new(id);
         self.mark_seen(Some(std::slice::from_ref(&id)))?;
         Ok(id)
+    }
+
+    /// Changes an own server (the assistant's "Edit"); what the user set about it otherwise stays.
+    pub fn update_own(&self, id: &SourceId, server: OwnServer) -> Result<()> {
+        if !self.lock().file.own.contains_key(&id.0) {
+            return Err(Error::new(ErrorKind::NotFound, id.0.clone()));
+        }
+        self.change(|f| {
+            f.own.insert(id.0.clone(), server);
+        })
     }
 
     /// Removes a source: an own server and what was kept about it; a host gone from ~/.ssh/config is

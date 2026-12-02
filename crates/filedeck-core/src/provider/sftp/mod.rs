@@ -5,6 +5,7 @@
 mod connect;
 pub mod diagnose;
 pub mod keys;
+pub mod keysetup;
 pub mod known_hosts;
 mod server_ops;
 pub mod target;
@@ -368,6 +369,7 @@ impl StorageProvider for SftpProvider {
             dir_size: shell,
             checksum: shell,
             terminal: true,
+            versions: false,
         }
     }
 

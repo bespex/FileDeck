@@ -45,7 +45,12 @@ async fn proton_passes_the_contract() {
     assert_eq!(root.as_str(), "/my-files");
     filedeck_core::contract::run(&d.provider, &root, scratch.path()).await;
     // Deleting for good went through the trash and left it empty
-    assert_eq!(std::fs::read_dir(d.root.path().join("trash")).unwrap().count(), 1, "only the file replaced by Overwrite is in the trash");
+    assert_eq!(
+        std::fs::read_dir(d.root.path().join("trash")).unwrap().count(),
+        0,
+        "Overwrite makes a new version, nothing goes into the trash"
+    );
+    assert!(std::fs::read_dir(d.root.path().join("versions")).unwrap().count() >= 1, "the old content stays as a version");
 }
 
 #[tokio::test]
@@ -125,4 +130,17 @@ async fn a_cancelled_download_leaves_nothing() {
     let e = d.provider.download(&Locator::new("/my-files/gross.bin"), &to, no_progress(), cancel).await.unwrap_err();
     assert_eq!(e.kind, ErrorKind::Cancelled);
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0, "no file, no staging folder");
+}
+
+#[tokio::test]
+async fn deleting_for_good_works_when_the_trash_holds_the_same_name() {
+    let d = drive(true);
+    // The CLI finds a trashed node by its name: an earlier deletion of the same name must not get in the way
+    d.put("dup.txt", "old");
+    let at = Locator::new("/my-files/dup.txt");
+    d.provider.delete(&at, DeleteMode::Trash).await.unwrap();
+    d.put("dup.txt", "new");
+    d.provider.delete(&at, DeleteMode::Permanent).await.unwrap();
+    assert_eq!(d.provider.stat(&at).await.unwrap_err().kind, ErrorKind::NotFound);
+    assert_eq!(std::fs::read_dir(d.root.path().join("trash")).unwrap().count(), 1, "only the earlier one stays in the trash");
 }

@@ -143,6 +143,7 @@ impl StorageProvider for LocalProvider {
             dir_size: true,
             checksum: true,
             terminal: true,
+            versions: false,
         }
     }
 
