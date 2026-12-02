@@ -2,6 +2,24 @@
 
 Erkenntnisse beim Bauen, neueste oben. Eine Zeile je Eintrag.
 
+## 2026-12-01 (M6c)
+
+- Wettlauf bei kleinen Uploads: rclone ist fertig, bevor `job/stop` ankommt. Ein abgebrochener Upload löscht deshalb die neue Zieldatei wieder (nicht beim Überschreiben).
+- Google Drive (echt): rclone listet Google-Docs mit dem MIME-Typ des Exports (`…openxmlformats…`) und Größe −1, nicht als `vnd.google-apps.*`; Erkennung deshalb über die Größe. Gleiche Namen im selben Ordner kommen mit gleichem `Path`, aber eigener `ID`.
+- rclone rcd auf Unix-Socket mit `--rc-no-auth`: kein Port, Schutz über den 0700-Ordner. HTTP/1.0 statt 1.1, damit Go die Antwort nicht chunked schickt; dann reicht „bis EOF lesen“.
+- Das lokale Backend von rclone kann auf dem Server verschieben (`Move`, `DirMove`), aber nicht kopieren (`Copy` fehlt in `fsinfo`): Kopien laufen dort über die Brücke.
+- Auf diesem Rechner ist das Remote `GDRIVE:` (Typ drive) abgelaufen (`invalid_grant`); QuaiDeck meldet `AuthRequired` nach 0,2 s mit `rclone config reconnect GDRIVE:` (`examples/rclone_read.rs`).
+- Läuft `./run.sh`, sperrt dessen Vite (Port 1430) einen zweiten Vite für die Vorschau: `--bypass-lock` anhängen.
+
+## 2026-12-01 (M6b)
+
+- Absturz bei jedem Kopieren/Verschieben: synchrone Tauri-Befehle (`transfer`, `retry_job`) laufen auf dem Haupt-Thread ohne Tokio-Laufzeit, `tokio::spawn` darin panikt, `panic = "abort"` beendet die App. Die Engine bekommt jetzt die Laufzeit (`Engine::new(…, runtime, …)`) und startet Jobs dort; Test `submit_and_retry_from_a_thread_without_a_runtime`. Die Tests liefen alle in `#[tokio::test]` und konnten es nicht sehen.
+- Neue Datei: `create_file` lädt standardmäßig eine leere Temp-Datei mit `Conflict::Fail` hoch (SFTP, Proton); ob das echte Proton-CLI 0-Byte-Dateien annimmt, ist noch nicht gegen das Konto geprüft.
+- Ordnerstatistik läuft für jede Quelle über `list` (kein `du`/`find`): gleich für lokal, SFTP und Proton; auf Proton ist jeder Ordner ein CLI-Aufruf, deshalb Fortschritt und „Anhalten“. Links werden nie verfolgt, „nach außen“ wird am Text des Ziels entschieden (`..` aufgelöst).
+- „Terminal hier“ bei SSH: das Skript für den Server läuft über `exec sh -c '…'`, damit es auch mit fish als Login-Shell geht; getestet mit nachgebautem tmux und Login-Shell (`server_ops::tests`).
+- `x-terminal-emulator` ist hier Debians `gnome-terminal.wrapper`: versteht nur xterm-Optionen und verwirft den Rest still (auch `--` samt ssh-Befehl → leeres lokales Terminal). `terminal::resolve` startet deshalb das bekannte Terminal hinter dem Link direkt, sonst den Link mit `-e`.
+- `tools/i18n-check.mjs` prüfte die Hinweise aus `src-tauri/src` nicht mit; ergänzt.
+
 ## 2026-11-30 (M5, M6)
 
 - Öffnen einer entfernten Datei (Rückmeldung Nutzer): Die Zeile zeigt das Herunterladen (pulsierender Pfeil statt Symbol, wandernder Streifen unten, Tooltip). `busyStore` in `state/deck.ts`, Stil `.qd-fetch-*` in `index.css`.

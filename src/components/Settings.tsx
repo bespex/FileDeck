@@ -1,4 +1,5 @@
-import { createElement, useEffect, useRef } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
+import { setSetting, settings } from "../backend";
 import { X } from "lucide-react";
 import "@bespex/themes/appearance";
 import type { Appearance } from "@bespex/themes";
@@ -18,6 +19,29 @@ function AppearancePicker() {
     return () => el.removeEventListener("change", changed);
   }, [appearance]);
   return createElement("sx-appearance", { ref, lang, axes: AXES_USED.join(" ") });
+}
+
+/** The terminal for "Open terminal here" (D28); saved when the field is left. */
+function TerminalSetting() {
+  const [value, setValue] = useState("");
+  useEffect(() => {
+    void settings().then((s) => setValue(s.terminal ?? "")).catch(() => {});
+  }, []);
+  return (
+    <div>
+      <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{t("Terminal")}</h3>
+      <input
+        value={value}
+        aria-label={t("Terminal")}
+        placeholder="x-terminal-emulator"
+        spellCheck={false}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => void setSetting("terminal", value.trim() || null)}
+        className="w-full rounded-sx-m border border-line bg-field px-2 py-1.5 font-mono text-[13px] text-ink outline-none focus:border-accent"
+      />
+      <p className="mt-1 text-xs text-ink-3">{t("Program for “Open terminal here”. Empty: $TERMINAL, else the first one found.")}</p>
+    </div>
+  );
 }
 
 /**
@@ -69,6 +93,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{t("Appearance")}</h3>
             <AppearancePicker />
           </div>
+          <TerminalSetting />
         </div>
       </section>
     </div>

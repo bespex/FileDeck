@@ -7,6 +7,7 @@ use quaideck_core::ask::Resolution;
 use quaideck_core::open::{OPENED, ProviderSource};
 use quaideck_core::opened::OpenedFile;
 use quaideck_core::provider::{Capabilities, StorageProvider};
+use quaideck_core::stats::DirStats;
 use quaideck_core::transfer::{Endpoint, JobInfo, JobKind, JobRequest};
 use quaideck_core::{DeleteMode, Error, ErrorKind, FileEntry, Locator, SourceId, no_progress};
 use std::sync::Arc;
@@ -93,6 +94,13 @@ pub async fn make_folder(app: State<'_, App>, handle: AppHandle, id: SourceId, p
 }
 
 #[tauri::command]
+pub async fn make_file(app: State<'_, App>, handle: AppHandle, id: SourceId, parent: Locator, name: String) -> Result<FileEntry, Error> {
+    let entry = provider(&app, &handle, &id).await?.create_file(&parent, &name).await?;
+    changed(&handle, &id, Some(parent));
+    Ok(entry)
+}
+
+#[tauri::command]
 pub async fn rename_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at: Locator, name: String) -> Result<(), Error> {
     provider(&app, &handle, &id).await?.rename(&at, &name).await?;
     changed(&handle, &id, at.parent());
@@ -147,6 +155,56 @@ pub async fn open_entry(app: State<'_, App>, handle: AppHandle, id: SourceId, at
     })?;
     open(&local)?;
     Ok(true)
+}
+
+/// Shows a folder in the system's file manager; for sources whose locators are local paths.
+#[tauri::command]
+pub async fn open_in_file_manager(app: State<'_, App>, handle: AppHandle, id: SourceId, dir: Locator) -> Result<(), Error> {
+    if !provider(&app, &handle, &id).await?.capabilities().local_paths {
+        return Err(Error::unsupported("a file manager for this source"));
+    }
+    handle
+        .opener()
+        .open_path(dir.as_str(), None::<&str>)
+        .map_err(|e| Error::new(ErrorKind::Unsupported, e.to_string()).hint("No file manager opens this folder.", &[]))
+}
+
+/// "Terminal here": a terminal window with a shell in `dir` (over ssh for a server). The terminal is
+/// the one from the settings, else found (quaideck_core::terminal).
+#[tauri::command]
+pub async fn open_terminal(app: State<'_, App>, handle: AppHandle, id: SourceId, dir: Locator) -> Result<(), Error> {
+    let shell = provider(&app, &handle, &id).await?.shell_at(&dir).ok_or_else(|| Error::unsupported("a terminal for this source"))?;
+    let choice = app.config.all().get("terminal").and_then(|v| v.as_str()).map(str::to_owned);
+    // Looking through PATH and starting a process: off the async threads
+    tauri::async_runtime::spawn_blocking(move || quaideck_core::terminal::launch(choice.as_deref(), &shell))
+        .await
+        .map_err(|e| Error::new(ErrorKind::Io, e.to_string()))?
+}
+
+/// Folder statistics: the counts so far through `progress`, the whole result at the end. `job` is the
+/// window's number for this run, for `dir_stats_cancel`.
+#[tauri::command]
+pub async fn dir_stats(
+    app: State<'_, App>,
+    handle: AppHandle,
+    id: SourceId,
+    dir: Locator,
+    job: u64,
+    progress: Channel<DirStats>,
+) -> Result<DirStats, Error> {
+    let p = provider(&app, &handle, &id).await?;
+    let token = CancellationToken::new();
+    app.stats.lock().unwrap_or_else(|e| e.into_inner()).insert(job, token.clone());
+    let result = quaideck_core::stats::scan(&*p, &dir, |s| drop(progress.send(s.clone())), token).await;
+    app.stats.lock().unwrap_or_else(|e| e.into_inner()).remove(&job);
+    result
+}
+
+#[tauri::command]
+pub fn dir_stats_cancel(app: State<'_, App>, job: u64) {
+    if let Some(token) = app.stats.lock().unwrap_or_else(|e| e.into_inner()).remove(&job) {
+        token.cancel();
+    }
 }
 
 /// "Changed – upload?": a job back to where the file came from. Overwrites without asking unless

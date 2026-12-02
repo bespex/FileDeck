@@ -96,6 +96,9 @@ pub struct EntryFlags {
     pub read_only: bool,
     /// The size is close but not exact (Proton lists the encrypted size; `stat` has the exact one).
     pub size_estimated: bool,
+    /// Several entries of the folder have this name (Google Drive allows it): the path cannot tell
+    /// them apart, so nothing is done with them.
+    pub same_name: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

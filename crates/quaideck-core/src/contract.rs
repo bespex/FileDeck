@@ -38,6 +38,14 @@ pub async fn run(p: &dyn StorageProvider, base: &Locator, local: &std::path::Pat
     assert_eq!(kind_of(p.mkdir(&dir, "Unterordner mit Leerzeichen").await), ErrorKind::AlreadyExists);
     assert_eq!(kind_of(p.mkdir(&dir, "a/b").await), ErrorKind::InvalidName);
 
+    // A new empty file; removed again so the checks below see the folder as before
+    let empty = p.create_file(&dir, "Neue Datei.txt").await.expect("new file");
+    assert_eq!((empty.name.as_str(), empty.kind, empty.size), ("Neue Datei.txt", EntryKind::File, Some(0)));
+    assert_eq!(kind_of(p.create_file(&dir, "Neue Datei.txt").await), ErrorKind::AlreadyExists);
+    assert_eq!(kind_of(p.create_file(&dir, "Unterordner mit Leerzeichen").await), ErrorKind::AlreadyExists);
+    assert_eq!(kind_of(p.create_file(&dir, "a/b").await), ErrorKind::InvalidName);
+    p.delete(&empty.locator, DeleteMode::Permanent).await.expect("remove the new file");
+
     // Upload with umlauts and spaces, then the three conflict rules
     let name = "Grüße und Leerzeichen.txt";
     let src = local.join("upload-1.txt");

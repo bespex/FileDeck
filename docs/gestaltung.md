@@ -83,6 +83,16 @@ Regeln sind Anregungen, keine Übernahme: QuaiDeck ist ein Werkzeug für Dateien
 Der Quai hat Zwischenüberschriften in Kapitälchen statt Karten. Unten steht immer „+ Quelle anbinden“.
 Neu erkannte Quellen erscheinen mit grünem „neu“ und bleiben dort, bis man sie übernimmt oder ausblendet.
 
+**Deck-Leiste (D25):** eine schmale senkrechte Leiste im Ton des Quai, bei einem Pane rechts davon, bei
+zweien dazwischen. Sie trägt, was beide Panes betrifft: oben auf Höhe der Pfadleiste ein/zwei Panes (F3),
+auf Höhe der Spaltenköpfe Tauschen (Strg+F3), darunter nach einem Strich versteckte Dateien (Strg+H, für
+beide Panes gleich). Ihr freier Platz ist ein Griff: Ziehen verschiebt die Teilung (Doppelklick: hälftig),
+bei einem Pane zieht es ab 40 px ein zweites heraus. Jedes Pane behält in seiner Pfadleiste nur, was es
+allein betrifft: Schloss (D27), Strich, neuer Ordner, neue Datei, Strich, neu laden.
+
+**Tiefe (D26):** Die Panes liegen auf einem Grund im Ton des Quai. Wie, bestimmt die Stilachse
+„structure“: eingesunken (`surfaces`, Vorgabe), erhaben (`depth`) oder flach mit Haarlinien (`lines`).
+
 ## Fenstergrößen (entschieden, D15)
 
 Mindestgröße des Fensters: 640 × 420 px. Darunter lässt es sich nicht verkleinern.
@@ -90,7 +100,8 @@ Mindestgröße des Fensters: 640 × 420 px. Darunter lässt es sich nicht verkle
 | Bereich | Mindestbreite | Standardbreite |
 |---|---|---|
 | Quai offen / als Symbolleiste | 180 px / 48 px | 240 px |
-| Pane | 320 px | Rest, bei zwei Panes hälftig |
+| Pane | 320 px | Rest, bei zwei Panes hälftig (Teilung an der Deck-Leiste ziehbar) |
+| Deck-Leiste | 36 px | 36 px |
 | Transfer-Leiste offen / schmal | 260 px / 40 px | 320 px |
 
 Wird das Fenster schmaler, gibt QuaiDeck in dieser Reihenfolge Platz ab. Jede Stufe greift erst, wenn
@@ -110,6 +121,15 @@ die Mindestbreiten sonst unterschritten würden:
 Was man in einer Stufe selbst auf- oder zuklappt, gilt, bis das Fenster wieder breit genug ist (wie bei
 CodeDeck). In der Höhe scrollen Quai, Liste und Warteschlange jeweils für sich; Pfadleiste,
 Spaltenköpfe und Kopf der Transfer-Leiste bleiben stehen.
+
+Ein langer Pfad faltet seine mittleren Ordner hinter „…“ (ein Klick listet sie); der erste Ordner und
+der, in dem man ist, bleiben lesbar. Erst wenn nichts mehr zu falten ist, wird der letzte gekürzt.
+Rechtsklick auf die Pfadleiste oder eine Zeile: „Pfad kopieren“.
+
+Beim nächsten Start kommt die Ansicht wieder: ein oder zwei Panes, Teilung, aktives Pane, versteckte
+Dateien, je Pane Quelle, Ordner und Sortierung (`view` in `ui.json`). Gibt es die Quelle nicht mehr,
+bleibt das Pane leer; ist sie nur nicht erreichbar, zeigt es den Fehler mit „Erneut versuchen“; fehlt
+nur der Ordner, öffnet es den Startordner der Quelle.
 
 ## Drag & Drop
 
@@ -146,9 +166,10 @@ Zwei-Fenster-Dateimanagern und von GNOME.
 | **Verschieben ins andere Pane** | Shift+F5 |
 | **Kopieren nach … / Verschieben nach …** | Strg+Shift+C / Strg+Shift+X: Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf dem Quai (D4); Ordner per Pfeiltasten, Enter bestätigt |
 | Zwischenablage | Strg+C / Strg+X, dann Strg+V im Ziel-Pane oder auf einer Quelle im Quai (in deren zuletzt geöffneten Ordner, wie D4) |
-| Umbenennen, Ordner anlegen, Löschen | F2, F7, Entf (Papierkorb, wo es einen gibt; D8), Shift+Entf (endgültig, mit Bestätigung) |
-| Single/Dual-Pane | F3 |
-| Quelle öffnen | im Quai Enter (aktives Pane), Strg+Enter (anderes Pane) |
+| Umbenennen, Ordner anlegen, Datei anlegen, Löschen | F2, F7, Shift+F4, Entf (Papierkorb, wo es einen gibt; D8), Shift+Entf (endgültig, mit Bestätigung) |
+| Single/Dual-Pane, Panes tauschen | F3, Strg+F3 |
+| Versteckte Dateien (beide Panes) | Strg+H |
+| Quelle öffnen | im Quai Enter oder Klick (links), Strg+Enter oder Mittelklick (rechts, D24) |
 | Transfers | im Bereich Transfers: Pfeiltasten, Entf bricht ab, R wiederholt |
 | Dialoge | Enter bestätigt die Vorgabe, Esc bricht ab; im Konfliktdialog unterstrichene Buchstaben (Ü, S, B) und „für alle“ mit Leertaste |
 

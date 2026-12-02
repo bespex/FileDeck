@@ -8,6 +8,7 @@ use crate::model::SourceId;
 use crate::provider::StorageProvider;
 use crate::provider::local::LocalProvider;
 use crate::provider::proton::ProtonProvider;
+use crate::provider::rclone::{RcloneProvider, rcd::Rcd};
 use crate::provider::sftp::SftpProvider;
 use crate::secrets::SecretCache;
 use crate::sources::{Origin, Registry};
@@ -26,6 +27,8 @@ pub struct Providers {
     asker: Arc<dyn Asker>,
     secrets: Arc<SecretCache>,
     open: tokio::sync::Mutex<HashMap<SourceId, Arc<dyn StorageProvider>>>,
+    /// One rclone daemon for all rclone sources, made on first use.
+    rcd: std::sync::OnceLock<Arc<Rcd>>,
 }
 
 /// The local folder of opened remote files, as a source for the upload back (D16).
@@ -37,7 +40,7 @@ impl Providers {
         let mut open: HashMap<SourceId, Arc<dyn StorageProvider>> = HashMap::new();
         let id = SourceId::new(OPENED);
         open.insert(id.clone(), Arc::new(LocalProvider::new(id, opened)));
-        Self { registry, asker, secrets, open: tokio::sync::Mutex::new(open) }
+        Self { registry, asker, secrets, open: tokio::sync::Mutex::new(open), rcd: std::sync::OnceLock::new() }
     }
 
     /// The next use makes the provider anew (after a change of its settings).
@@ -70,6 +73,14 @@ impl ProviderSource for Providers {
                 Arc::new(SftpProvider::new(id.clone(), spec, options, self.asker.clone(), self.secrets.clone()))
             }
             Origin::Cloud { cli } => Arc::new(ProtonProvider::new(id.clone(), cli.into())),
+            Origin::Rclone { remote, kind } => {
+                let (bin, config) = self
+                    .registry
+                    .rclone()
+                    .ok_or_else(|| Error::new(ErrorKind::NotFound, "rclone not found").hint("rclone is not installed any more.", &[]))?;
+                let rcd = self.rcd.get_or_init(|| Arc::new(Rcd::new(bin, config, &self.registry.paths().runtime_dir))).clone();
+                Arc::new(RcloneProvider::new(id.clone(), remote, kind, rcd))
+            }
             Origin::Gone => {
                 return Err(Error::new(ErrorKind::NotFound, format!("{id} left ~/.ssh/config"))
                     .hint("This server is not in ~/.ssh/config any more.", &[]));

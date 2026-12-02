@@ -1,16 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDownToLine, ChevronRight, Eye, EyeOff, File, Folder, FolderPlus, Link2, RotateCw } from "lucide-react";
+import { ArrowDownToLine, ChevronRight, File, FilePlus, Folder, FolderPlus, Link2, Lock, LockOpen, RotateCw } from "lucide-react";
 import * as be from "../backend";
 import type { CoreError, FileEntry } from "../backend";
 import { formatDate, formatSize, shortPath } from "../format";
-import { t } from "../i18n";
+import { LOCALE, t } from "../i18n";
 import * as deck from "../state/deck";
 import { type Side, deckStore, sorted } from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
 import { useStore } from "../state/store";
 import { useAppearance } from "../theme";
-import { DRAG_TYPE, dragging, setDragging, uiStore } from "../state/ui";
+import { copyText, DRAG_TYPE, dragging, SEPARATOR, setDragging, showDragLabel, uiStore, type MenuEntry } from "../state/ui";
 
 /** The row height of the style axis "density" (26, 32 or 40 px), read from the kit's variable. */
 function rowHeight(): number {
@@ -31,8 +31,7 @@ function dragOver(e: React.DragEvent, source: string | null, dir: string | null,
   e.preventDefault();
   e.stopPropagation();
   e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
-  const text = t(e.shiftKey ? "Move to {target}" : "Copy to {target}", { target: `${label}: ${shortPath(dir, 34)}` });
-  uiStore.set((u) => ({ ...u, dragLabel: { text, x: e.clientX, y: e.clientY } }));
+  showDragLabel(`${label}: ${shortPath(dir, 34)}`, e.shiftKey, e.clientX, e.clientY);
   return true;
 }
 
@@ -44,6 +43,85 @@ function drop(e: React.DragEvent, source: string | null, dir: string | null) {
   if (dragging.source === source && dragging.locators.every((l) => deck.parentDir(l) === dir)) return; // already here
   deck.transferTo(dragging, { source, locator: dir }, e.shiftKey);
   setDragging(null);
+}
+
+/**
+ * The segments of the path. When they do not fit, the middle ones go behind "…" (a click lists them)
+ * instead of every segment being cut short: the start and the folder you are in stay readable.
+ */
+function Crumbs({ side, parts, source, sourceName, onType }: { side: Side; parts: string[]; source: string; sourceName: string; onType: () => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  // How many segments after the first are folded into "…"; it counts for this path at this width,
+  // anything else starts unfolded again
+  const sig = `${parts.join("/")}|${width}`;
+  const [fold, setFold] = useState({ sig: "", n: 0 });
+  const folded = fold.sig === sig ? fold.n : 0;
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  // One more per layout pass until it fits, before anything is painted
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (el && el.scrollWidth > el.clientWidth && folded < parts.length - 2) setFold({ sig, n: folded + 1 });
+  }, [folded, parts.length, sig]);
+  const path = (i: number) => `/${parts.slice(0, i + 1).join("/")}`;
+  const hidden = parts.slice(1, 1 + folded).map((_, j) => path(1 + j));
+  const shown = parts.map((part, i) => ({ part, i })).filter(({ i }) => i === 0 || i > folded);
+  const crumb = (part: string, i: number) => {
+    const at = path(i);
+    const last = i === parts.length - 1;
+    return (
+      // The folder you are in is cut short only when nothing is left to fold
+      <span key={at} className={`flex items-center ${last && folded >= parts.length - 2 ? "min-w-0" : "shrink-0"}`}>
+        {i > 0 && <ChevronRight size={13} className="shrink-0 text-ink-3" aria-hidden />}
+        <button
+          type="button"
+          title={at}
+          onClick={() => deck.navigate(side, at)}
+          onDragOver={(e) => dragOver(e, source, at, sourceName)}
+          onDrop={(e) => drop(e, source, at)}
+          className={`truncate rounded-sx-s px-1 whitespace-nowrap hover:bg-hover ${last ? "text-ink" : "text-ink-2"}`}
+        >
+          {part}
+        </button>
+      </span>
+    );
+  };
+  return (
+    <div ref={row} className="ml-1 flex min-w-0 flex-1 cursor-text items-center overflow-hidden" onClick={(e) => e.target === e.currentTarget && onType()}>
+      <button type="button" className="shrink-0 rounded-sx-s px-1 text-ink-3 hover:bg-hover hover:text-ink" onClick={() => deck.navigate(side, "/")}>
+        /
+      </button>
+      {shown.map(({ part, i }) =>
+        i === 0 && folded > 0 ? (
+          <span key="fold" className="flex shrink-0 items-center">
+            {crumb(part, 0)}
+            <ChevronRight size={13} className="shrink-0 text-ink-3" aria-hidden />
+            <button
+              type="button"
+              title={t("Show the folders in between")}
+              aria-label={t("Show the folders in between")}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const items = hidden.map((at) => ({ label: at.slice(at.lastIndexOf("/") + 1), run: () => deck.navigate(side, at) }));
+                uiStore.set((u) => ({ ...u, menu: { x: r.left, y: r.bottom + 4, items } }));
+              }}
+              className="shrink-0 rounded-sx-s px-1 text-ink-3 hover:bg-hover hover:text-ink"
+            >
+              …
+            </button>
+          </span>
+        ) : (
+          crumb(part, i)
+        ),
+      )}
+    </div>
+  );
 }
 
 /** The editable path bar: segments to click; a click on the free space (or Ctrl+L) types a path. */
@@ -65,7 +143,17 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
   if (!p.source) return <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-3">{extra}</div>;
   const parts = (p.dir ?? "").split("/").filter(Boolean);
   return (
-    <div className={`flex h-10 shrink-0 items-center gap-1 border-b px-3 text-sm ${active ? "border-b-accent" : "border-line"}`} style={active ? { borderBottomWidth: 2 } : undefined}>
+    <div
+      className={`flex h-10 shrink-0 items-center gap-1 border-b px-3 text-sm ${active ? "border-b-accent" : "border-line"}`}
+      style={active ? { borderBottomWidth: 2 } : undefined}
+      onContextMenu={(e) => {
+        if (typing || !p.dir) return;
+        e.preventDefault();
+        const dir = p.dir;
+        const items: MenuEntry[] = [{ label: t("Copy path"), run: () => void copyText(dir) }, ...folderItems(p.source!, dir)];
+        uiStore.set((u) => ({ ...u, menu: { x: e.clientX, y: e.clientY, items } }));
+      }}
+    >
       <span className="shrink-0 font-medium text-ink">{source?.name ?? p.source}</span>
       {typing ? (
         <input
@@ -84,42 +172,26 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
           className="ml-2 min-w-0 flex-1 rounded-sx-s border border-line bg-field px-2 py-0.5 font-mono text-[13px] text-ink outline-none focus:border-accent"
         />
       ) : (
-        <div className="ml-1 flex min-w-0 flex-1 cursor-text items-center overflow-hidden" onClick={(e) => e.target === e.currentTarget && (setText(p.dir ?? "/"), setTyping(true))}>
-          <button type="button" className="shrink-0 rounded-sx-s px-1 text-ink-3 hover:bg-hover hover:text-ink" onClick={() => deck.navigate(side, "/")}>
-            /
-          </button>
-          {parts.map((part, i) => {
-            const path = `/${parts.slice(0, i + 1).join("/")}`;
-            const last = i === parts.length - 1;
-            return (
-              <span key={path} className={`flex min-w-0 items-center ${last ? "shrink-0" : "shrink"}`}>
-                {i > 0 && <ChevronRight size={13} className="shrink-0 text-ink-3" aria-hidden />}
-                <button
-                  type="button"
-                  onClick={() => deck.navigate(side, path)}
-                  onDragOver={(e) => dragOver(e, p.source, path, source?.name ?? "")}
-                  onDrop={(e) => drop(e, p.source, path)}
-                  className={`truncate rounded-sx-s px-1 hover:bg-hover ${last ? "text-ink" : "text-ink-2"}`}
-                >
-                  {part}
-                </button>
-              </span>
-            );
-          })}
-        </div>
+        <Crumbs side={side} parts={parts} source={p.source} sourceName={source?.name ?? ""} onType={() => (setText(p.dir ?? "/"), setTyping(true))} />
       )}
+      <button
+        type="button"
+        aria-pressed={p.locked}
+        title={p.locked ? t("Locked to this source: click to unlock") : t("Lock to this source")}
+        aria-label={p.locked ? t("Locked to this source: click to unlock") : t("Lock to this source")}
+        onClick={() => deck.toggleLock(side)}
+        className={`rounded-sx-m p-1 hover:bg-hover hover:text-ink ${p.locked ? "text-accent-ink" : "text-ink-3"}`}
+      >
+        {p.locked ? <Lock size={15} aria-hidden /> : <LockOpen size={15} aria-hidden />}
+      </button>
+      <div className="mx-1 h-4 w-px bg-line" />
       <button type="button" title={t("New folder")} aria-label={t("New folder")} onClick={() => deck.startMkdir(side)} className="rounded-sx-m p-1 text-ink-3 hover:bg-hover hover:text-ink">
         <FolderPlus size={15} aria-hidden />
       </button>
-      <button
-        type="button"
-        title={p.showHidden ? t("Hide hidden files") : t("Show hidden files")}
-        aria-label={p.showHidden ? t("Hide hidden files") : t("Show hidden files")}
-        onClick={() => deck.toggleHidden(side)}
-        className="rounded-sx-m p-1 text-ink-3 hover:bg-hover hover:text-ink"
-      >
-        {p.showHidden ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
+      <button type="button" title={t("New file")} aria-label={t("New file")} onClick={() => deck.startMkfile(side)} className="rounded-sx-m p-1 text-ink-3 hover:bg-hover hover:text-ink">
+        <FilePlus size={15} aria-hidden />
       </button>
+      <div className="mx-1 h-4 w-px bg-line" />
       <button type="button" title={t("Reload")} aria-label={t("Reload")} onClick={() => deck.reload(side)} className="rounded-sx-m p-1 text-ink-3 hover:bg-hover hover:text-ink">
         <RotateCw size={15} aria-hidden />
       </button>
@@ -167,6 +239,16 @@ function NameField({ side, initial }: { side: Side; initial: string }) {
   );
 }
 
+/** The tooltip of a row: the whole name, then size and exact time, then why it cannot be moved. */
+function rowDetails(e: FileEntry): string {
+  const lines = [e.flags.nameUnreadable ? t("(name not readable)") : e.name];
+  const facts = [be.isDirLike(e) ? t("Folder") : e.size != null ? formatSize(e.size, e.flags.sizeEstimated) : null, e.modified ? new Date(e.modified).toLocaleString(LOCALE) : null];
+  if (facts.some(Boolean)) lines.push(facts.filter(Boolean).join(" · "));
+  if (e.flags.sameName) lines.push(t("Several files here have this name: QuaiDeck cannot tell them apart and leaves them alone."));
+  else if (e.flags.notTransferable) lines.push(t("A document of the cloud service: open it in the browser; it is not copied."));
+  return lines.join("\n");
+}
+
 function icon(e: FileEntry) {
   if (e.kind.type === "symlink") return <Link2 size={15} className="shrink-0 text-ink-3" aria-hidden />;
   if (be.isDirLike(e)) return <Folder size={15} className="shrink-0 text-ink-2" aria-hidden />;
@@ -185,11 +267,18 @@ function rowMenu(side: Side, e: FileEntry, x: number, y: number) {
       items: [
         { label: t("Open"), keys: "Enter", run: () => void deck.activate(side, e) },
         { label: t("Rename"), keys: "F2", disabled: e.flags.nameUnreadable, run: () => deck.startRename(side) },
+        { label: t("Copy path"), run: () => void copyText(items.map((i) => i.locator).join("\n")) },
+        ...(be.isDirLike(e) && deck.pane(side).source ? folderItems(deck.pane(side).source!, e.locator) : []),
+        SEPARATOR,
         { label: t("New folder"), keys: "F7", run: () => deck.startMkdir(side) },
+        { label: t("New file"), keys: "Shift+F4", run: () => deck.startMkfile(side) },
+        SEPARATOR,
         { label: t("Copy to the other pane"), keys: "F5", disabled: !two, run: () => askTransfer(side, false) },
-        { label: t("Move to the other pane"), keys: "Shift+F5", disabled: !two, run: () => askTransfer(side, true) },
         { label: t("Copy to …"), keys: "Ctrl+Shift+C", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: false } })) },
+        SEPARATOR,
+        { label: t("Move to the other pane"), keys: "Shift+F5", disabled: !two, run: () => askTransfer(side, true) },
         { label: t("Move to …"), keys: "Ctrl+Shift+X", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: true } })) },
+        SEPARATOR,
         {
           label: permanentOnly ? t("Delete for good") : t("Move to trash"),
           keys: "Del",
@@ -204,6 +293,16 @@ function rowMenu(side: Side, e: FileEntry, x: number, y: number) {
 
 /** The capabilities of the sources seen so far (trash or not decides the delete dialog, D8). */
 export const sourceCaps: Record<string, be.Capabilities> = {};
+
+/** Statistics for every folder; "Open in file manager" and "Terminal here" where the source can (D28). */
+function folderItems(source: string, dir: string): MenuEntry[] {
+  const caps = sourceCaps[source];
+  const fail = (e: unknown) => uiStore.set((u) => ({ ...u, notice: hintText(e as CoreError) }));
+  const items: MenuEntry[] = [{ label: t("Folder statistics"), run: () => uiStore.set((u) => ({ ...u, stats: { source, dir } })) }];
+  if (caps?.localPaths) items.push({ label: t("Open in file manager"), run: () => void be.openInFileManager(source, dir).catch(fail) });
+  if (caps?.terminal) items.push({ label: t("Open terminal here"), run: () => void be.openTerminal(source, dir).catch(fail) });
+  return items;
+}
 
 /** F5 / Shift+F5: says where it goes; Enter starts it (D14). */
 export function askTransfer(side: Side, move: boolean) {
@@ -234,11 +333,11 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
   useEffect(() => {
     if (p.source && !sourceCaps[p.source]) void be.sourceCapabilities(p.source).then((c) => (sourceCaps[p.source!] = c)).catch(() => {});
   }, [p.source]);
-  const virtual = useVirtualizer({ count: list.length + (p.editing?.kind === "mkdir" ? 1 : 0), getScrollElement: () => scroller.current, estimateSize: () => ROW, overscan: 12 });
+  const virtual = useVirtualizer({ count: list.length + (deck.isNewRow(p) ? 1 : 0), getScrollElement: () => scroller.current, estimateSize: () => ROW, overscan: 12 });
   // A new density measures every row anew
   useEffect(() => virtual.measure(), [ROW]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (active) virtual.scrollToIndex(p.cursor + (p.editing?.kind === "mkdir" ? 1 : 0), { align: "auto" });
+    if (active) virtual.scrollToIndex(p.cursor + (deck.isNewRow(p) ? 1 : 0), { align: "auto" });
   }, [p.cursor, active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Columns give way in a narrow pane (D15, step 3)
   const showDate = width >= 420;
@@ -270,8 +369,8 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
         <div className="flex h-7 shrink-0 items-center gap-3 border-b border-line px-3 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">
           <span className="w-4" />
           {header("name", t("Name"), "flex-1")}
-          {showSize && header("size", t("Size"), "w-24 text-right")}
-          {showDate && header("modified", t("Modified"), "w-32 text-right")}
+          {showSize && header("size", t("Size"), "w-20 text-right")}
+          {showDate && header("modified", t("Modified"), "w-24 text-right")}
         </div>
       )}
       <div
@@ -299,8 +398,14 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                 y: e.clientY,
                 items: [
                   { label: t("New folder"), keys: "F7", run: () => deck.startMkdir(side) },
+                  { label: t("New file"), keys: "Shift+F4", run: () => deck.startMkfile(side) },
+                  SEPARATOR,
                   { label: t("Paste"), keys: "Ctrl+V", disabled: !deck.clipboard.get(), run: () => deck.paste({ source: p.source!, locator: p.dir! }) },
                   { label: t("Reload"), run: () => deck.reload(side) },
+                  ...(() => {
+                    const more = folderItems(p.source!, p.dir!);
+                    return more.length ? [SEPARATOR, ...more] : [];
+                  })(),
                 ],
               },
             }));
@@ -356,18 +461,18 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
             </button>
           </div>
         )}
-        {p.source && !p.error && !p.loading && list.length === 0 && p.editing?.kind !== "mkdir" && (
+        {p.source && !p.error && !p.loading && list.length === 0 && !deck.isNewRow(p) && (
           <p className="p-8 text-center text-sm text-ink-3">{p.entries.length ? t("Only hidden files here.") : t("This folder is empty.")}</p>
         )}
-        {list.length > 0 || p.editing?.kind === "mkdir" ? (
+        {list.length > 0 || deck.isNewRow(p) ? (
           <div style={{ height: virtual.getTotalSize() }} className="relative">
             {virtual.getVirtualItems().map((v) => {
-              const mkdirRow = p.editing?.kind === "mkdir";
+              const mkdirRow = deck.isNewRow(p);
               if (mkdirRow && v.index === 0) {
                 return (
                   <div key="new" style={{ top: v.start, height: ROW }} className="absolute inset-x-0 flex items-center gap-3 px-3">
-                    <Folder size={15} className="shrink-0 text-ink-2" aria-hidden />
-                    <NameField side={side} initial={t("New folder")} />
+                    {p.editing?.kind === "mkfile" ? <File size={15} className="shrink-0 text-ink-3" aria-hidden /> : <Folder size={15} className="shrink-0 text-ink-2" aria-hidden />}
+                    <NameField side={side} initial={p.editing?.kind === "mkfile" ? `${t("New file")}.txt` : t("New folder")} />
                   </div>
                 );
               }
@@ -387,13 +492,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                   draggable={!renaming}
                   style={{ top: v.start, height: ROW }}
                   aria-busy={fetching || undefined}
-                  title={
-                    fetching
-                      ? t("Downloading to open …")
-                      : !showSize || !showDate
-                        ? `${e.name} · ${formatSize(e.size, e.flags.sizeEstimated)} · ${formatDate(e.modified)}`
-                        : undefined
-                  }
+                  title={fetching ? t("Downloading to open …") : rowDetails(e)}
                   onClick={(ev) => deck.select(side, index, ev.shiftKey ? "range" : ev.ctrlKey || ev.metaKey ? "toggle" : "only")}
                   onDoubleClick={() => void deck.activate(side, e)}
                   onContextMenu={(ev) => {
@@ -425,8 +524,8 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                       {e.flags.nameUnreadable ? t("(name not readable)") : e.name}
                     </span>
                   )}
-                  {showSize && <span className="w-24 shrink-0 text-right text-xs text-ink-3 tabular-nums">{be.isDirLike(e) || e.flags.notTransferable ? "" : formatSize(e.size, e.flags.sizeEstimated)}</span>}
-                  {showDate && <span className="w-32 shrink-0 text-right text-xs text-ink-3 tabular-nums">{formatDate(e.modified)}</span>}
+                  {showSize && <span className="w-20 shrink-0 text-right text-xs text-ink-3 tabular-nums">{be.isDirLike(e) || e.flags.notTransferable ? "" : formatSize(e.size, e.flags.sizeEstimated)}</span>}
+                  {showDate && <span className="w-24 shrink-0 text-right text-xs text-ink-3 tabular-nums">{formatDate(e.modified)}</span>}
                 </div>
               );
             })}

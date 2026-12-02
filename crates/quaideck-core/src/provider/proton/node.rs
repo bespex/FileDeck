@@ -116,6 +116,7 @@ impl RawNode {
                 not_transferable: is_proton_document(self.media_type.as_deref()),
                 size_estimated: kind == EntryKind::File && exact.is_none(),
                 read_only: false,
+                same_name: false,
             },
             path: format!("{parent_path}/{shown}"),
             name: shown,

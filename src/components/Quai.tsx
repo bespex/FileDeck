@@ -3,10 +3,10 @@ import { Cloud, Eye, EyeOff, HardDrive, Plus, Server, Settings as Gear } from "l
 import * as be from "../backend";
 import type { SourceInfo } from "../backend";
 import { t } from "../i18n";
-import { openSource, other, transferTo, deckStore, paste, clipboard } from "../state/deck";
+import { openSource, transferTo, paste, clipboard } from "../state/deck";
 import { dotOf, dropFolderOf, setShowHidden, sourcesStore, type Dot as DotKind } from "../state/sources";
 import { useStore } from "../state/store";
-import { DRAG_TYPE, dragging, setDragging, uiStore } from "../state/ui";
+import { DRAG_TYPE, dragging, dragSeq, SEPARATOR, setDragging, showDragLabel, uiStore, type MenuEntry } from "../state/ui";
 import { Dot } from "./Dot";
 import { shortPath } from "../format";
 
@@ -15,6 +15,29 @@ const GROUPS: { group: be.Group; icon: typeof Server; label: () => string }[] = 
   { group: "server", icon: Server, label: () => t("Servers (SSH)") },
   { group: "cloud", icon: Cloud, label: () => t("Cloud") },
 ];
+
+/** rclone's type of a remote, as people know the service (the rest as rclone names it). */
+function rcloneKind(kind: string): string {
+  const known: Record<string, string> = {
+    drive: "Google Drive",
+    onedrive: "OneDrive",
+    dropbox: "Dropbox",
+    s3: "S3",
+    b2: "Backblaze B2",
+    box: "Box",
+    pcloud: "pCloud",
+    mega: "MEGA",
+    webdav: "WebDAV",
+    sftp: "SFTP",
+    ftp: "FTP",
+    smb: "SMB",
+    gphotos: "Google Photos",
+    protondrive: "Proton Drive",
+    crypt: t("encrypted"),
+    alias: t("alias"),
+  };
+  return known[kind] ?? kind;
+}
 
 function dotTitle(kind: DotKind): string {
   return {
@@ -33,22 +56,26 @@ function open(s: SourceInfo, side: 0 | 1) {
   if (s.new) void be.markSeen([s.id]);
 }
 
+/** Left click opens on the left, the middle button on the right (D24); a second pane appears for it. */
 function menuFor(s: SourceInfo, e: React.MouseEvent) {
-  const active = deckStore.get().active;
-  const items = [
-    { label: t("Open"), keys: "Enter", run: () => open(s, active) },
-    { label: t("Open in the other pane"), keys: "Ctrl+Enter", run: () => open(s, other(active)) },
-    s.hidden
-      ? { label: t("Show"), run: () => void be.setSourceOverride(s.id, s.autoHidden ? { shown: true, hidden: false } : { hidden: false }) }
-      : { label: t("Hide"), run: () => void be.setSourceOverride(s.id, { hidden: true }) },
+  const items: MenuEntry[] = [
+    // The menu comes from the mouse: it names the clicks, not Enter and Ctrl+Enter
+    { label: t("Open on the left"), keys: t("Left click"), run: () => open(s, 0) },
+    { label: t("Open on the right"), keys: t("Middle click"), run: () => open(s, 1) },
+    SEPARATOR,
+    {
+      label: t("Hide"),
+      checked: s.hidden,
+      run: () =>
+        void be.setSourceOverride(s.id, !s.hidden ? { hidden: true } : s.autoHidden ? { shown: true, hidden: false } : { hidden: false }),
+    },
   ];
   if (s.group === "server" && s.origin.type !== "gone") {
-    items.push({
-      label: s.shell ? t("Disallow shell commands") : t("Allow shell commands"),
-      run: () => void be.setSourceOverride(s.id, { shell: !s.shell }),
-    });
+    items.push({ label: t("Allow shell commands"), checked: s.shell, run: () => void be.setSourceOverride(s.id, { shell: !s.shell }) });
   }
-  if (clipboard.get()) items.push({ label: t("Paste here"), run: () => void dropFolderOf(s.id).then((dir) => paste({ source: s.id, locator: dir })) });
+  if (clipboard.get()) {
+    items.push(SEPARATOR, { label: t("Paste here"), run: () => void dropFolderOf(s.id).then((dir) => paste({ source: s.id, locator: dir })) });
+  }
   uiStore.set((u) => ({ ...u, menu: { x: e.clientX, y: e.clientY, items } }));
 }
 
@@ -74,9 +101,12 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
     leave();
     uiStore.set((u) => ({ ...u, dragLabel: null }));
   };
-  const label = async (move: boolean, dir?: string) => {
+  // The folder is looked up; a later dragover may have answered first (showDragLabel drops this one then)
+  const label = async (e: React.DragEvent, dir?: string) => {
+    const { clientX: x, clientY: y, shiftKey } = e;
+    const seq = dragSeq();
     const where = dir ?? (await dropFolderOf(s.id));
-    return t(move ? "Move to {target}" : "Copy to {target}", { target: `${s.name}: ${shortPath(where, 32)}` });
+    showDragLabel(`${s.name}: ${shortPath(where, 32)}`, shiftKey, x, y, seq);
   };
   return (
     <li className="relative">
@@ -84,8 +114,8 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
         type="button"
         data-source={s.id}
         title={compact ? `${s.name} · ${dotTitle(kind)}` : dotTitle(kind)}
-        onClick={() => open(s, deckStore.get().active)}
-        onAuxClick={(e) => e.button === 1 && open(s, other(deckStore.get().active))}
+        onClick={() => open(s, 0)}
+        onAuxClick={(e) => e.button === 1 && open(s, 1)}
         onContextMenu={(e) => {
           e.preventDefault();
           menuFor(s, e);
@@ -93,16 +123,14 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            open(s, e.ctrlKey ? other(deckStore.get().active) : deckStore.get().active);
+            open(s, e.ctrlKey ? 1 : 0);
           }
         }}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes(DRAG_TYPE) || s.origin.type === "gone") return;
           e.preventDefault();
           e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
-          const { clientX: x, clientY: y, shiftKey } = e;
-          // The folder is looked up: show the label only if the drag still goes on then
-          void label(shiftKey).then((text) => dragging && uiStore.set((u) => ({ ...u, dragLabel: { text, x, y } })));
+          void label(e);
           if (!over) {
             setOver(true);
             timer.current = window.setTimeout(async () => {
@@ -126,6 +154,7 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
           <>
             <span className={`min-w-0 flex-1 truncate ${s.origin.type === "gone" ? "text-ink-3 line-through" : ""}`}>{s.name}</span>
             {s.new && <span className="text-[11px] font-medium text-ok">{t("new")}</span>}
+            {!s.new && s.origin.type === "rclone" && <span className="text-[11px] text-ink-3">{rcloneKind(s.origin.kind)}</span>}
             {s.origin.type === "gone" && <span className="text-[11px] text-danger">{t("gone")}</span>}
           </>
         )}
@@ -142,8 +171,7 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
               onDragOver={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                const { clientX: x, clientY: y, shiftKey } = e;
-                void label(shiftKey, dir).then((text) => dragging && uiStore.set((u) => ({ ...u, dragLabel: { text, x, y } })));
+                void label(e, dir);
               }}
               onDrop={(e) => {
                 e.preventDefault();

@@ -17,6 +17,7 @@ Erreichbarkeitstest) und liefern Vorschläge, keine fertigen Einträge.
 | Schlüssel | `SSH_AUTH_SOCK` (Agent da? wie viele Schlüssel?), Schlüsseldateien in `~/.ssh`, Rechte der Dateien | Hinweis je Host, ob ein passender Schlüssel verfügbar ist |
 | Host-Keys | `~/.ssh/known_hosts` (auch gehashte Einträge) | Host bekannt oder beim ersten Verbinden zu bestätigen |
 | Cloud | `proton-drive` im `PATH` und an üblichen Orten (`~/apps`, `~/.local/bin`, `~/bin`, `/opt`); ein in `config.toml` gesetzter Pfad hat Vorrang | Proton Drive mit Status: bereit, anmelden, CLI fehlt |
+| Cloud (rclone) | `rclone` im `PATH` (und `~/.local/bin`, `~/bin`, `/usr/local/bin`), Remotes aus `rclone.conf` (`$RCLONE_CONFIG` oder `~/.config/rclone/rclone.conf`; nur Name und Typ, keine Zugangsdaten; verschlüsselte Konfiguration: keine) | eine Quelle je Remote unter „Cloud“, mit Typ; beim Start ein Blick je Remote, damit eine abgelaufene Anmeldung sofort am Punkt steht |
 | Hilfsprogramme | `ssh-keygen`, `ssh-copy-id`, `xdg-open` | für Assistent und „Öffnen mit“ |
 
 **Laufend:** QuaiDeck beobachtet `~/.ssh/config` (mit Includes) und die Liste der eingehängten Datenträger

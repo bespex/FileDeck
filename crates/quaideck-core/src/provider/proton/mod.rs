@@ -124,7 +124,15 @@ impl StorageProvider for ProtonProvider {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { local_paths: false, server_copy: true, server_move: true, trash: true, dir_size: true, checksum: false }
+        Capabilities {
+            local_paths: false,
+            server_copy: true,
+            server_move: true,
+            trash: true,
+            dir_size: true,
+            checksum: false,
+            terminal: false,
+        }
     }
 
     fn status(&self) -> SourceStatus {

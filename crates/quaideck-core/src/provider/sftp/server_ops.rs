@@ -13,6 +13,21 @@ pub(crate) fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+/// What runs on the server for "Terminal here" (`ssh -t host <this>`). With tmux every window on the
+/// host shares one session, `quaideck`: a new window in `dir` each time, attached to what is already
+/// open there; without tmux a login shell in `dir`. Run by `sh`, whatever the login shell is.
+pub(crate) fn terminal_script(dir: &str) -> String {
+    let d = quote(dir);
+    let script = format!(
+        "cd {d} 2>/dev/null || cd; \
+         if command -v tmux >/dev/null 2>&1; then \
+         if tmux has-session -t quaideck 2>/dev/null; then exec tmux new-window -t quaideck -c {d} \\; attach-session -t quaideck; \
+         else exec tmux new-session -s quaideck -c {d}; fi; \
+         else exec \"${{SHELL:-/bin/sh}}\" -l; fi"
+    );
+    format!("exec sh -c {}", quote(&script))
+}
+
 pub(crate) struct Output {
     pub code: Option<u32>,
     pub stdout: String,
@@ -161,6 +176,56 @@ pub(crate) async fn copy_with_copy_data(session: &Session, sftp: &SftpSession, f
 
 #[cfg(test)]
 mod tests {
+    /// Runs the terminal script with `sh` as a login shell would, with only the given tools on PATH.
+    fn run_terminal_script(dir: &str, with_tmux: Option<&str>) -> (tempfile::TempDir, String) {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let tool = |name: &str, body: &str| {
+            let p = bin.join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p
+        };
+        std::os::unix::fs::symlink("/bin/sh", bin.join("sh")).unwrap();
+        let log = tmp.path().join("log");
+        let shell = tool("login-shell", &format!("echo \"shell in $(pwd)\" >> {}", log.display()));
+        if let Some(has) = with_tmux {
+            tool("tmux", &format!("[ \"$1\" = has-session ] && exit {has}\necho \"tmux $*\" >> {}", log.display()));
+        }
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(super::terminal_script(dir))
+            .env_clear()
+            // Only the fakes: /bin holds the real tmux on merged-/usr systems
+            .env("PATH", &bin)
+            .env("SHELL", &shell)
+            .env("HOME", tmp.path())
+            .status()
+            .unwrap();
+        assert!(out.success());
+        let log = std::fs::read_to_string(log).unwrap_or_default();
+        (tmp, log)
+    }
+
+    #[test]
+    fn terminal_without_tmux_opens_a_shell_in_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("it's a dir");
+        std::fs::create_dir(&dir).unwrap();
+        let (_t, log) = run_terminal_script(dir.to_str().unwrap(), None);
+        assert_eq!(log.trim(), format!("shell in {}", dir.display()));
+    }
+
+    #[test]
+    fn terminal_with_tmux_starts_or_joins_one_session() {
+        let (_t, log) = run_terminal_script("/tmp", Some("1"));
+        assert_eq!(log.trim(), "tmux new-session -s quaideck -c /tmp");
+        let (_t, log) = run_terminal_script("/tmp", Some("0"));
+        assert_eq!(log.trim(), "tmux new-window -t quaideck -c /tmp ; attach-session -t quaideck");
+    }
+
     #[test]
     fn quoting() {
         assert_eq!(super::quote("/srv/a b/it's"), "'/srv/a b/it'\\''s'");

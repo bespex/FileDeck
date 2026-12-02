@@ -137,6 +137,9 @@ struct Inner {
     next: AtomicU64,
     running: Semaphore,
     emit: Box<dyn Fn(Event) + Send + Sync>,
+    /// Jobs start here, not on "the current runtime": the window calls `submit` and `retry` from
+    /// threads that have none (Tauri's synchronous commands run on the main thread).
+    runtime: tokio::runtime::Handle,
 }
 
 #[derive(Clone)]
@@ -198,10 +201,12 @@ fn summary(failed: usize, total: usize) -> Error {
 
 impl Engine {
     /// `bridge`: the folder for remote-to-remote transfers (D9); what a crash left there is removed now.
+    /// `runtime`: where the jobs run, whichever thread submits them.
     pub fn new(
         providers: Arc<dyn ProviderSource>,
         asker: Arc<dyn Asker>,
         bridge: PathBuf,
+        runtime: tokio::runtime::Handle,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Self {
         let _ = std::fs::remove_dir_all(&bridge);
@@ -214,6 +219,7 @@ impl Engine {
                 next: AtomicU64::new(1),
                 running: Semaphore::new(JOBS_AT_ONCE),
                 emit: Box::new(emit),
+                runtime,
             }),
         }
     }
@@ -255,7 +261,7 @@ impl Engine {
 
     fn start(&self, id: u64) {
         let inner = Arc::downgrade(&self.inner);
-        tokio::spawn(run(inner, id));
+        self.inner.runtime.spawn(run(inner, id));
     }
 
     pub fn cancel(&self, id: u64) {

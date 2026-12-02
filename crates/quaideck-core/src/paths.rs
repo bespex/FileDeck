@@ -18,6 +18,10 @@ pub struct Paths {
     pub cache_dir: PathBuf,
     /// /proc/self/mountinfo
     pub mountinfo: PathBuf,
+    /// rclone's configuration: `$RCLONE_CONFIG`, else ~/.config/rclone/rclone.conf
+    pub rclone_config: PathBuf,
+    /// A folder only this user can enter, for sockets: $XDG_RUNTIME_DIR/quaideck
+    pub runtime_dir: PathBuf,
 }
 
 fn xdg(var: &str, home: &std::path::Path, fallback: &str) -> PathBuf {
@@ -35,8 +39,17 @@ impl Paths {
             ssh_config: home.join(".ssh/config"),
             config_dir: config_home.join("quaideck"),
             state_dir: state_home.join("quaideck"),
-            config_home,
             mountinfo: PathBuf::from("/proc/self/mountinfo"),
+            rclone_config: std::env::var_os("RCLONE_CONFIG")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .unwrap_or_else(|| config_home.join("rclone/rclone.conf")),
+            runtime_dir: std::env::var_os("XDG_RUNTIME_DIR")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .unwrap_or_else(|| cache_home.join("quaideck"))
+                .join("quaideck-run"),
+            config_home,
             home,
         }
     }
@@ -51,6 +64,8 @@ impl Paths {
             state_dir: home.join(".local/state/quaideck"),
             cache_dir: home.join(".cache/quaideck"),
             mountinfo: home.join("mountinfo"),
+            rclone_config: home.join(".config/rclone/rclone.conf"),
+            runtime_dir: home.join("run"),
             home,
         }
     }

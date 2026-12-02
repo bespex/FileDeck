@@ -43,6 +43,8 @@ pub(crate) struct App {
     opened: Arc<Opened>,
     /// Sources whose status the window already follows.
     watched: std::sync::Mutex<std::collections::HashSet<SourceId>>,
+    /// Running folder statistics by the window's number for them, to stop them.
+    stats: std::sync::Mutex<std::collections::HashMap<u64, CancellationToken>>,
 }
 
 #[tauri::command]
@@ -313,7 +315,9 @@ pub fn run() {
             let secrets = Arc::new(SecretCache::new());
             let providers = Arc::new(Providers::new(sources.clone(), asks.clone(), secrets.clone(), paths.open_dir()));
             let events = app.handle().clone();
-            let engine = Engine::new(providers.clone(), asks.clone(), paths.bridge_dir(), move |event| {
+            // setup() runs outside the runtime: hand the engine Tauri's own
+            let runtime = tauri::async_runtime::handle().inner().clone();
+            let engine = Engine::new(providers.clone(), asks.clone(), paths.bridge_dir(), runtime, move |event| {
                 let _ = match &event {
                     Event::Job { job } => events.emit("job_updated", job),
                     Event::DirChanged { .. } => events.emit("dir_changed", &event),
@@ -335,6 +339,7 @@ pub fn run() {
                 engine,
                 opened,
                 watched: std::sync::Mutex::new(std::collections::HashSet::new()),
+                stats: std::sync::Mutex::new(std::collections::HashMap::new()),
             });
             Ok(())
         })
@@ -365,6 +370,11 @@ pub fn run() {
             deck::list_dir,
             deck::stat_entry,
             deck::make_folder,
+            deck::make_file,
+            deck::open_in_file_manager,
+            deck::open_terminal,
+            deck::dir_stats,
+            deck::dir_stats_cancel,
             deck::rename_entry,
             deck::delete_entries,
             deck::open_entry,

@@ -4,6 +4,7 @@
 
 pub mod local;
 pub mod proton;
+pub mod rclone;
 pub mod sftp;
 
 use crate::error::{Error, ErrorKind, Result};
@@ -30,6 +31,15 @@ pub struct Capabilities {
     pub trash: bool,
     pub dir_size: bool,
     pub checksum: bool,
+    /// A shell in a folder of the source can be had ("Terminal here", `shell_at`).
+    pub terminal: bool,
+}
+
+/// How to get a shell in a folder: run `command` (empty: the terminal's own shell) in `cwd`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShellAt {
+    pub cwd: Option<std::path::PathBuf>,
+    pub command: Vec<String>,
 }
 
 #[async_trait]
@@ -51,6 +61,13 @@ pub trait StorageProvider: Send + Sync {
     fn list(&self, dir: &Locator) -> BoxStream<'_, Result<Vec<FileEntry>>>;
     async fn stat(&self, at: &Locator) -> Result<FileEntry>;
     async fn mkdir(&self, parent: &Locator, name: &str) -> Result<FileEntry>;
+    /// Creates an empty file; fails with `AlreadyExists` when the name is taken. Unless a source knows
+    /// better, an empty local file is uploaded: every source can do that.
+    async fn create_file(&self, parent: &Locator, name: &str) -> Result<FileEntry> {
+        check_name(name)?;
+        let empty = EmptyFile::new()?;
+        self.upload(&empty.0, parent, name, Conflict::Fail, no_progress(), CancellationToken::new()).await
+    }
     /// Renames in place; fails with `AlreadyExists` when the new name is taken.
     async fn rename(&self, at: &Locator, new_name: &str) -> Result<()>;
     async fn delete(&self, at: &Locator, mode: DeleteMode) -> Result<()>;
@@ -82,6 +99,14 @@ pub trait StorageProvider: Send + Sync {
     async fn dir_size(&self, _at: &Locator) -> Result<u64> {
         Err(Error::unsupported("folder sizes"))
     }
+    /// Where the symbolic link `at` points, as written in the link (may be relative to its folder).
+    async fn read_link(&self, _at: &Locator) -> Result<String> {
+        Err(Error::unsupported("symbolic links"))
+    }
+    /// A shell in `dir`, for a terminal window; `None` where the source has no shell.
+    fn shell_at(&self, _dir: &Locator) -> Option<ShellAt> {
+        None
+    }
     /// SHA-256 of a file, lower-case hex.
     async fn checksum(&self, _at: &Locator) -> Result<String> {
         Err(Error::unsupported("checksums"))
@@ -89,6 +114,26 @@ pub trait StorageProvider: Send + Sync {
 }
 
 /// A name for a new or renamed node: not empty, not `.` or `..`, no `/` and no NUL.
+/// An empty file in the temp folder for `create_file`, removed when dropped.
+struct EmptyFile(std::path::PathBuf);
+
+impl EmptyFile {
+    fn new() -> Result<Self> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("quaideck-empty-{}-{n}", std::process::id()));
+        std::fs::File::create(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for EmptyFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 pub fn check_name(name: &str) -> Result<()> {
     if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\0') {
         return Err(Error::new(ErrorKind::InvalidName, format!("invalid name {name:?}"))

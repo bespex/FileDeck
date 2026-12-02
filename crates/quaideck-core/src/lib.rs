@@ -13,6 +13,8 @@ pub mod paths;
 pub mod provider;
 pub mod secrets;
 pub mod sources;
+pub mod stats;
+pub mod terminal;
 pub mod transfer;
 
 #[cfg(feature = "contract")]

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { sourceRoot, type AskRequest } from "../backend";
+import { dirStats, sourceRoot, type AskRequest, type CoreError, type DirStats } from "../backend";
 import { formatDate, formatSize, shortPath } from "../format";
 import { lang, plural, t, T } from "../i18n";
 import { asksStore, reply } from "../state/asks";
@@ -241,6 +241,162 @@ export function DeleteDialog() {
   );
 }
 
+/**
+ * A locked pane was asked to open another source (D27). The other pane is offered first, if it is free;
+ * else unlock this one and open here.
+ */
+export function LockedPaneDialog() {
+  const { lockedPane: c } = useStore(uiStore);
+  const { panes } = useStore(deck.deckStore);
+  if (!c) return null;
+  const close = () => uiStore.set((u) => ({ ...u, lockedPane: null }));
+  const here = panes[c.side];
+  const there = deck.other(c.side);
+  const free = !panes[there].locked || panes[there].source === c.source;
+  const name = deck.sourceName(c.source);
+  return (
+    <Frame title={t("This pane is locked to {source}", { source: deck.sourceName(here.source) })} onClose={close} wide>
+      <p className="text-sm text-ink-2">{t("Where should {source} open?", { source: name })}</p>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <button type="button" className={button} onClick={close}>
+          {t("Cancel")}
+        </button>
+        <button
+          type="button"
+          data-autofocus={free ? undefined : true}
+          className={free ? button : primary}
+          onClick={() => {
+            close();
+            deck.toggleLock(c.side);
+            void deck.openSource(c.side, c.source, true);
+          }}
+        >
+          {t("Unlock and open here")}
+        </button>
+        {free && (
+          <button
+            type="button"
+            data-autofocus
+            className={primary}
+            onClick={() => {
+              close();
+              void deck.openSource(there, c.source);
+            }}
+          >
+            {there === 1 ? t("Open on the right") : t("Open on the left")}
+          </button>
+        )}
+      </div>
+    </Frame>
+  );
+}
+
+/**
+ * Folder statistics in their own panel: counting can take a while on a big tree or a server, so the
+ * numbers grow while it runs and "Stop" ends it; the panel can be closed at any time.
+ */
+export function StatsDialog() {
+  const { stats: c } = useStore(uiStore);
+  const [s, setS] = useState<DirStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = useRef<{ cancel: () => void } | null>(null);
+  useEffect(() => {
+    if (!c) return;
+    setS(null);
+    setError(null);
+    const job = dirStats(c.source, c.dir, setS);
+    run.current = job;
+    job.done.then(setS).catch((e: CoreError) => e.kind !== "cancelled" && setError(hintText(e)));
+    return () => job.cancel();
+  }, [c]);
+  if (!c) return null;
+  const close = () => uiStore.set((u) => ({ ...u, stats: null }));
+  const running = !s?.done && !error;
+  const n = (v: number) => v.toLocaleString(lang);
+  const rows: [string, string][] = s
+    ? [
+        [t("Directly in it"), t("{n} entries, {dirs} of them folders", { n: n(s.direct), dirs: n(s.directDirs) })],
+        [t("Files in all"), n(s.files)],
+        [t("Folders in all"), n(s.dirs)],
+        [t("Depth"), s.depth === 0 ? t("empty") : s.depth === 1 ? t("1 (flat)") : n(s.depth)],
+        [t("Space taken"), formatSize(s.bytes)],
+        ...(s.largest ? [[t("Largest file"), `${formatSize(s.largest.size)} · ${shortPath(s.largest.locator.slice(c.dir.length + 1), 44)}`] as [string, string]] : []),
+        [t("Links"), n(s.links)],
+        ...(s.others ? [[t("Other entries"), n(s.others)] as [string, string]] : []),
+      ]
+    : [];
+  return (
+    <Frame title={t("Statistics: {folder}", { folder: shortPath(c.dir, 48) })} onClose={close} wide>
+      {error ? (
+        <p className="text-sm text-danger">{error}</p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+            {rows.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-ink-3">{k}</dt>
+                <dd className="text-ink tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {s && s.linksOutCount > 0 && (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer text-ink-2">{s.linksOutCount === 1 ? t("1 link points out of the folder") : t("{n} links point out of the folder", { n: n(s.linksOutCount) })}</summary>
+              <ul className="mt-1 max-h-40 overflow-auto font-mono text-xs text-ink-2">
+                {s.linksOut.map((l) => (
+                  <li key={l.link} className="truncate py-0.5" title={`${l.link} → ${l.target}`}>
+                    {l.link.slice(c.dir.length + 1)} → {l.target}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {s && s.unreadableCount > 0 && (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-warn">{s.unreadableCount === 1 ? t("1 folder could not be read") : t("{n} folders could not be read", { n: n(s.unreadableCount) })}</summary>
+              <ul className="mt-1 max-h-32 overflow-auto font-mono text-xs text-ink-2">
+                {s.unreadable.map((d) => (
+                  <li key={d} className="truncate py-0.5" title={d}>
+                    {d.slice(c.dir.length + 1)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {running && <p className="mt-3 text-xs text-ink-3">{t("Counting … {n} folders read so far", { n: n(s?.scanned ?? 0) })}</p>}
+        </>
+      )}
+      <div className="mt-4 flex justify-end gap-2">
+        {running && (
+          <button type="button" className={button} onClick={() => run.current?.cancel()}>
+            {t("Stop")}
+          </button>
+        )}
+        <button type="button" data-autofocus className={running ? button : primary} onClick={close}>
+          {t("Close")}
+        </button>
+      </div>
+    </Frame>
+  );
+}
+
+/** A message after something failed that has no place of its own. */
+export function NoticeDialog() {
+  const { notice } = useStore(uiStore);
+  if (!notice) return null;
+  const close = () => uiStore.set((u) => ({ ...u, notice: null }));
+  return (
+    <Frame title={t("That did not work")} onClose={close}>
+      <p className="text-sm text-ink-2">{notice}</p>
+      <div className="mt-4 flex justify-end">
+        <button type="button" data-autofocus className={primary} onClick={close}>
+          {t("OK")}
+        </button>
+      </div>
+    </Frame>
+  );
+}
+
 /** F5 / Shift+F5: the target in one line, Enter starts (D14). */
 export function TransferConfirm() {
   const { confirmTransfer: c } = useStore(uiStore);
@@ -328,10 +484,27 @@ export function TargetPicker() {
 /** The label beside the pointer while dragging: copy or move, and where. */
 export function DragLabel() {
   const { dragLabel: d } = useStore(uiStore);
+  const shown = d !== null;
+  // WebKitGTK sends dragover only when the pointer moves: pressing or letting go of Shift while
+  // holding still would leave the label wrong until the next move.
+  useEffect(() => {
+    if (!shown) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Shift") return;
+      const move = e.type === "keydown";
+      uiStore.set((u) => (u.dragLabel && u.dragLabel.move !== move ? { ...u, dragLabel: { ...u.dragLabel, move } } : u));
+    };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("keyup", key, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("keyup", key, true);
+    };
+  }, [shown]);
   if (!d) return null;
   return (
     <div style={{ left: d.x + 14, top: d.y + 14 }} className="pointer-events-none fixed z-50 rounded-sx-m bg-overlay px-2 py-1 text-xs whitespace-nowrap text-ink qd-float">
-      {d.text}
+      {t(d.move ? "Move to {target}" : "Copy to {target}", { target: d.target })}
     </div>
   );
 }

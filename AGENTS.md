@@ -27,23 +27,28 @@ Pflege sie mit jedem Schritt.
 |---|---|
 | `crates/quaideck-core/src/model.rs` | `SourceId`, `Locator` (POSIX-Pfad: `join`, `name`, `parent`), `FileEntry`, `EntryKind`, `DeleteMode`, `Conflict`, `SourceStatus`, `Progress` |
 | `crates/quaideck-core/src/error.rs` | `Error { kind, message, hint }`, `ErrorKind`, `Hint` (Übersetzungsschlüssel mit Werten); `From<io::Error>` |
-| `crates/quaideck-core/src/provider/mod.rs` | Trait `StorageProvider`, `Capabilities`, `check_name`, `numbered_name` („Beide behalten“), `copy_with_progress`, Teildateien (`part_name`, `is_part_name`) |
+| `crates/quaideck-core/src/provider/mod.rs` | Trait `StorageProvider`, `Capabilities`, `ShellAt`/`shell_at` (D28), `read_link`, `create_file` (Standard: leere Datei hochladen), `check_name`, `numbered_name` („Beide behalten“), `copy_with_progress`, Teildateien (`part_name`, `is_part_name`) |
 | `crates/quaideck-core/src/provider/local.rs` | `LocalProvider`: lokale Ordner, Papierkorb über `trash`, Kopie und Größe über den Blocking-Pool; `home()` |
 | `crates/quaideck-core/src/provider/sftp/mod.rs` | `SftpProvider`: Verbindung je Host (`conn`, `lost`, Makro `reading!` für einmaliges Wiederholen beim Lesen), alle Operationen, `TargetSpec` (Alias oder fest), `SftpOptions.shell_allowed` (D7), Status mit `NeedsUser` während einer Rückfrage (`StatusAsker`) |
 | `crates/quaideck-core/src/provider/sftp/target.rs` | `SshTarget`; Auflösen eines Hosts mit `ssh -G` (`resolve`, `from_ssh_g`), ProxyJump-Hops, `AgentChoice` |
 | `crates/quaideck-core/src/provider/sftp/connect.rs` | TCP oder über Hops, Host-Key-Prüfung im `ClientHandler`, Anmeldung (Agent, Schlüsseldateien mit Passphrase, Keyboard-Interactive, Passwort; Merken nach D5), Fehler mit Hinweis |
 | `crates/quaideck-core/src/provider/sftp/known_hosts.rs` | `check` (Known, Unknown, Changed, Revoked), `learn` (gehasht nach `HashKnownHosts`) |
-| `crates/quaideck-core/src/provider/sftp/server_ops.rs` | Shell-Befehle (`exec`, `quote`, `cp -r`, `rm -rf`, `du`, `sha256sum`) und `copy-data` über eine rohe SFTP-Sitzung |
+| `crates/quaideck-core/src/provider/sftp/server_ops.rs` | Shell-Befehle (`exec`, `quote`, `cp -r`, `rm -rf`, `du`, `sha256sum`) und `copy-data` über eine rohe SFTP-Sitzung; `terminal_script` (tmux-Sitzung `quaideck`, D28) |
 | `crates/quaideck-core/src/provider/proton/mod.rs` | `ProtonProvider`: alle Operationen über das CLI, Status aus jeder Antwort (`note`), Zwischenordner für Up-/Download (`Staging`), `ROOT` = `/my-files` |
 | `crates/quaideck-core/src/provider/proton/cli.rs` | `Cli`: Aufruf (`run`: JSON, stdin zu, Zeitlimit, Abbruch), `login` (Zeilen gestreamt), `find` (Konfiguration, PATH, `~/apps` …), Fehler aus stderr (`error_from`) |
 | `crates/quaideck-core/src/provider/proton/node.rs` | JSON der Knoten → `FileEntry` (Namen als Ergebnis, UID als Rückfall, Proton-Dokumente, geschätzte Größe), Pfade mit `\/` (`child`, `split`, `escape`) |
+| `crates/quaideck-core/src/provider/rclone/mod.rs` | `RcloneProvider` (M6c, D29): Remote als Quelle, Pfade `/a/b` ↔ `NAME:a/b`, Capabilities aus `fsinfo`, Papierkorb je Typ, Google-Docs nicht übertragbar (D30) |
+| `crates/quaideck-core/src/provider/rclone/rcd.rs` | `Rcd`: ein `rclone rcd` auf Unix-Socket (starten, neu starten), `call` (HTTP/1.0 + JSON), `job` (async mit Fortschritt und `job/stop`), `error_from` |
+| `crates/quaideck-core/src/discovery/rclone.rs` | Remotes aus `rclone.conf` (`read`, nur Name und Typ), `find` (das Programm) |
 | `crates/quaideck-core/src/bin/fake_proton_drive.rs` | nachgebautes CLI für die Tests (nur mit Feature `contract`); bricht ab, wenn bei einem Konflikt die Strategie fehlt |
 | `crates/quaideck-core/src/transfer.rs` | `Engine` (M5): `submit`, `cancel`, `retry`, `jobs`, `wait`; `JobRequest`, `JobInfo`, `Route`, `Event`; Planung, Ausdehnen von Ordnern, Brücke (`free_space`), Prüfung vor dem Löschen (`verify`) |
+| `crates/quaideck-core/src/stats.rs` | Ordnerstatistik: `scan` über `list` (4 Ordner zugleich, Fortschritt, Abbruch), `DirStats`, Links nach außen über `read_link` |
+| `crates/quaideck-core/src/terminal.rs` | „Terminal hier“ (D28): Terminal finden (Einstellung, `$TERMINAL`, bekannte), Argumente je Terminal, `launch` |
 | `crates/quaideck-core/src/open.rs` | `Providers`: Provider je Quelle (`ProviderSource`), Quelle `local:opened` für D16 |
 | `crates/quaideck-core/src/opened.rs` | `Opened`: geöffnete entfernte Dateien im Cache, beobachtet (D16) |
 | `crates/quaideck-core/src/ask.rs` | `Question`, `Answer`, Trait `Asker`, `AskHub` (Rückfragen an die Oberfläche und Antworten zurück) |
 | `crates/quaideck-core/src/secrets.rs` | `SecretCache`: Passwort und Passphrase im Speicher (D5) |
-| `crates/quaideck-core/src/paths.rs` | `Paths`: wo ssh-config, `~/.config`, Konfigurations- und Zustandsordner liegen (`from_env`, `under` für Tests) |
+| `crates/quaideck-core/src/paths.rs` | `Paths`: wo ssh-config, `~/.config`, Konfigurations- und Zustandsordner, `rclone.conf` und der Socket-Ordner liegen (`from_env`, `under` für Tests) |
 | `crates/quaideck-core/src/sources.rs` | `Registry`: Quellenliste (`SourceInfo`, `Group`, `Origin`), Änderungen (`set_override`, `set_order`, `add_own`, `remove`), „neu“ (`mark_seen`), `target` (wie ein Server erreicht wird), `reachability`, `watch` |
 | `crates/quaideck-core/src/config.rs` | `SourcesFile` (sources.toml: `order`, `source` = `Override`, `own` = `OwnServer`), `Seen` (seen.json) |
 | `crates/quaideck-core/src/discovery/ssh_config.rs` | Hosts der ssh-config lesen (`read`: Include, Match, Wildcards); `HostBlock`, `preview`, `append` (vor `Host *`, Sicherung, Kontrolle mit `ssh -F -G`) |
@@ -53,19 +58,19 @@ Pflege sie mit jedem Schritt.
 | `crates/quaideck-core/src/provider/sftp/diagnose.rs` | Diagnosekette (`diagnose`, `Step`, `StepReport`, `DiagnoseOptions`: Schreibtest, Shell-Test) |
 | `crates/quaideck-core/src/provider/sftp/keys.rs` | `check`: Agent, Schlüsseldateien (gesperrt, zu offen, im Agent), was anmelden wird, Host bekannt |
 | `crates/quaideck-core/src/contract.rs` | Vertrags-Testsuite für jeden Provider (Feature `contract`) |
-| `crates/quaideck-core/tests/` | `local.rs` (Vertrag lokal), `sftp.rs` (gegen Docker, über `tools/sftp-test.sh`), `proton.rs` (gegen das nachgebaute CLI) |
-| `crates/quaideck-core/examples/` | nur lesend gegen das echte System: `list_host.rs` (einen Host auflisten), `discover.rs` (Quellen, Erreichbarkeit, Schlüssel), `proton_read.rs` (Proton: Anmeldung, Wurzel, Größen); **schreibend** nur von Hand durch den Nutzer: `proton_roundtrip.rs -- --yes` |
+| `crates/quaideck-core/tests/` | `local.rs` (Vertrag lokal), `sftp.rs` (gegen Docker, über `tools/sftp-test.sh`), `proton.rs` (gegen das nachgebaute CLI), `rclone.rs` (gegen das echte rclone mit lokalem Remote; ohne rclone übersprungen) |
+| `crates/quaideck-core/examples/` | nur lesend gegen das echte System: `list_host.rs` (einen Host auflisten), `discover.rs` (Quellen, Erreichbarkeit, Schlüssel), `proton_read.rs` (Proton: Anmeldung, Wurzel, Größen), `rclone_read.rs` (alle rclone-Remotes: Anmeldung, Fähigkeiten, Wurzel); **schreibend** nur von Hand durch den Nutzer: `proton_roundtrip.rs -- --yes` |
 | `src-tauri/src/lib.rs` | Tauri-Commands: Einstellungen (`settings`, `set_setting`, `ui_state`, `set_ui_state`), Rückfragen (`answer`; Event `ask`), Quellen (`sources`, `mark_seen`, `set_source_override`, `set_source_order`, `add_server`, `remove_source`; Event `sources_changed`), `check_reachability` (Event `source_reach`), `check_keys`, `parse_connection_input`, `diagnose` (Channel), `ssh_config_preview`, `ssh_config_append`, Proton (`proton_status`, `proton_login` mit Channel, `proton_login_cancel`) |
-| `src-tauri/src/deck.rs` | Befehle des Decks: `list_dir` (Channel), `stat_entry`, `make_folder`, `rename_entry`, `delete_entries`, `open_entry` (D16), `upload_opened`, `keep_opened`, `transfer`, `cancel_job`, `retry_job`, `jobs`, `clear_jobs`; Events `source_status`, `job_updated`, `dir_changed`, `opened_changed` |
+| `src-tauri/src/deck.rs` | Befehle des Decks: `list_dir` (Channel), `stat_entry`, `make_folder`, `make_file`, `rename_entry`, `delete_entries`, `open_entry` (D16), `open_in_file_manager`, `open_terminal` (D28), `dir_stats` (Channel), `dir_stats_cancel`, `upload_opened`, `keep_opened`, `transfer`, `cancel_job`, `retry_job`, `jobs`, `clear_jobs`; Events `source_status`, `job_updated`, `dir_changed`, `opened_changed` |
 | `src-tauri/src/settings.rs` | `Store`: `~/.config/quaideck/config.toml` (Einstellungen), `~/.local/state/quaideck/ui.json` (Fensterzustand) |
 | `src/backend.ts` | einziger Weg zum Kern, mit Mock für die Vorschau; Typen der Kern-Antworten (`SourceInfo`, `StepReport`, `KeyReport` …) |
 | `src/i18n.ts`, `src/i18n.de.ts` | Sprache (D12): `t()`, `<T>`, `plural()`, Wahl „Wie das System“/Englisch/Deutsch |
 | `src/theme.ts`, `public/theme-early.js` | Farbthema und Stil aus dem Kit, `AXES_USED`, frühes Setzen vor dem ersten Bild |
 | `src/layout.ts`, `src/App.tsx` | Breiten der drei Zonen (`LIMITS`, gemerkt), Fensteraufbau, Stufen bei schmalem Fenster (D15) |
-| `src/state/` | Stores (`store.ts`): `sources.ts` (Quellen, Status, Erreichbarkeit, letzte Ordner D4), `deck.ts` (Panes, Laden, Sortieren, Auswahl, Aktionen, Zwischenablage), `transfers.ts`, `asks.ts`, `ui.ts` (Menü, Dialoge, Ziehen) |
+| `src/state/` | Stores (`store.ts`): `sources.ts` (Quellen, Status, Erreichbarkeit, letzte Ordner D4), `deck.ts` (Panes, Teilung, Tauschen, Ansicht merken (`view` in ui.json), Laden, Sortieren, Auswahl, Aktionen, Zwischenablage), `transfers.ts`, `asks.ts`, `ui.ts` (Menü, Dialoge, Ziehen) |
 | `src/keys.ts` | Tastatur nach D14 (Bereiche, F-Tasten, Auswahl, Zwischenablage) |
 | `src/format.ts` | Größen, Daten, gekürzte Pfade |
-| `src/components/` | `Quai` (Quellen, Ablegen nach D4), `Deck` + `Pane` (Pfadleiste, virtualisierte Liste, Bearbeiten in der Zeile, Ziehen), `Transfers`, `Dialogs` (Konflikt, Host-Key, Passwort, Löschen, F5, Zielwahl, Etikett beim Ziehen), `ContextMenu`, `Dot`, `Divider`, `Settings` |
+| `src/components/` | `Quai` (Quellen, Ablegen nach D4), `Deck` + `DeckBar` (D25: ein/zwei Panes, Tauschen, versteckte Dateien, Teilung) + `Pane` (Pfadleiste mit gefalteten Ordnern, virtualisierte Liste, Bearbeiten in der Zeile, Ziehen), `Transfers`, `Dialogs` (Konflikt, Host-Key, Passwort, Löschen, F5, Zielwahl, gesperrtes Pane, Ordnerstatistik, Meldung, Etikett beim Ziehen), `ContextMenu`, `Dot`, `Divider`, `Settings` |
 | `design/icon/` + `tools/icons.sh` | App-Symbol (D23): `quaideck.svg`, `quaideck-small.svg` (16/24 px), `quaideck-symbolic.svg`; das Skript macht alle PNGs in `src-tauri/icons/` |
 | `run.sh` | App starten wie in CodeDeck: Entwicklung mit Hot-Reload, `--release`, `--link` |
 | `tools/` | `sftp-test.sh` + `sftp-test/` (drei OpenSSH-Server in Docker: mit Shell, nur SFTP, ohne SFTP), `i18n-check.mjs`, `shot.mjs` (Screenshots der Vorschau, aus CodeDeck) |
@@ -83,7 +88,7 @@ Pflege sie mit jedem Schritt.
 
 ## Regeln
 
-- **Kapselung:** Proton-Spezifisches nur in `provider/proton/`, SSH-Spezifisches nur in `provider/sftp/`
+- **Kapselung:** Proton-Spezifisches nur in `provider/proton/`, rclone-Spezifisches nur in `provider/rclone/` und `discovery/rclone.rs`, SSH-Spezifisches nur in `provider/sftp/`
   und `discovery/ssh_*.rs`. Kern und Oberfläche fragen `Capabilities`, nie die Art der Quelle.
 - **Nichts blockiert:** keine synchronen Netzwerk- oder Prozessaufrufe auf dem Haupt-Thread; jeder
   Aufruf nach außen hat Timeout und Abbruch.

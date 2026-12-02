@@ -35,6 +35,33 @@ pub struct SshTarget {
     pub connect_timeout: Duration,
 }
 
+/// The options for the `ssh` command that reach a host given by its parts (an own server, not an alias).
+pub(crate) fn ssh_args(t: &SshTarget) -> Vec<String> {
+    let mut args = vec!["-p".to_owned(), t.port.to_string()];
+    if !t.user.is_empty() {
+        args.extend(["-l".to_owned(), t.user.clone()]);
+    }
+    for file in &t.identity_files {
+        args.extend(["-i".to_owned(), file.to_string_lossy().into_owned()]);
+    }
+    if t.identities_only {
+        args.extend(["-o".to_owned(), "IdentitiesOnly=yes".to_owned()]);
+    }
+    if !t.jumps.is_empty() {
+        let hops: Vec<String> = t
+            .jumps
+            .iter()
+            .map(|j| format!("{}{}:{}", if j.user.is_empty() { String::new() } else { format!("{}@", j.user) }, j.hostname, j.port))
+            .collect();
+        args.extend(["-J".to_owned(), hops.join(",")]);
+    }
+    if let Some(cmd) = &t.proxy_command {
+        args.extend(["-o".to_owned(), format!("ProxyCommand={cmd}")]);
+    }
+    args.push(t.hostname.clone());
+    args
+}
+
 pub(crate) fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }

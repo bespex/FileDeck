@@ -41,6 +41,9 @@ pub enum Origin {
     Gone,
     /// Proton Drive through its CLI.
     Cloud { cli: String },
+    /// A remote of rclone (M6c): its name in rclone.conf and its type ("drive", "s3" …).
+    #[serde(rename_all = "camelCase")]
+    Rclone { remote: String, kind: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -68,6 +71,9 @@ struct Inner {
     seen: Seen,
     /// The proton-drive CLI, if there is one.
     proton: Option<PathBuf>,
+    /// The rclone program and the remotes of its configuration (none without the program).
+    rclone: Option<PathBuf>,
+    remotes: Vec<crate::discovery::rclone::Remote>,
 }
 
 pub struct Registry {
@@ -133,7 +139,18 @@ impl Registry {
             file_error,
             seen: Seen::load(&paths.seen_file()),
             proton: crate::provider::proton::cli::find(configured_cli(paths).as_deref(), &paths.home),
+            rclone: crate::discovery::rclone::find(&paths.home),
+            remotes: crate::discovery::rclone::read(&paths.rclone_config),
         }
+    }
+
+    /// The rclone program and its configuration, when there is the program.
+    pub fn rclone(&self) -> Option<(PathBuf, PathBuf)> {
+        self.lock().rclone.clone().map(|bin| (bin, self.paths.rclone_config.clone()))
+    }
+
+    pub fn paths(&self) -> &Paths {
+        &self.paths
     }
 
     /// The proton-drive CLI QuaiDeck uses (`None`: none found; the welcome window says so).
@@ -194,6 +211,16 @@ impl Registry {
         }
         if let Some(cli) = &inner.proton {
             push("proton:default".into(), "Proton Drive".into(), Group::Cloud, Origin::Cloud { cli: cli.display().to_string() });
+        }
+        if inner.rclone.is_some() {
+            for r in &inner.remotes {
+                push(
+                    format!("rclone:{}", r.name),
+                    r.name.clone(),
+                    Group::Cloud,
+                    Origin::Rclone { remote: r.name.clone(), kind: r.kind.clone() },
+                );
+            }
         }
         // Hosts the user saw that left ~/.ssh/config: never silently gone (start folders hang on them)
         for id in inner.seen.ids.iter().filter(|id| id.starts_with("ssh:")) {
@@ -411,6 +438,7 @@ impl Registry {
             self.paths.config_home.clone(),
             self.paths.config_home.join("gtk-3.0"),
             self.paths.config_dir.clone(),
+            self.paths.rclone_config.parent().map(PathBuf::from).unwrap_or_default(),
         ];
         dirs.extend(inner.ssh.files.iter().filter_map(|f| f.parent().map(PathBuf::from)));
         dirs.extend(inner.ssh.include_dirs.iter().cloned());
@@ -501,6 +529,26 @@ mod tests {
         assert!(!by(&r, "ssh:box").hidden);
         r.set_override(&SourceId::new("ssh:gh"), Override { shown: true, ..Default::default() }).unwrap();
         assert!(!by(&r, "ssh:gh").hidden && !by(&r, "ssh:gh").auto_hidden);
+    }
+
+    #[tokio::test]
+    async fn rclone_remotes_appear_under_cloud() {
+        let (_dir, paths) = home();
+        // A program named rclone in ~/.local/bin, so the test does not depend on rclone being installed
+        let bin = paths.home.join(".local/bin/rclone");
+        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        std::fs::write(&bin, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(paths.rclone_config.parent().unwrap()).unwrap();
+        std::fs::write(&paths.rclone_config, "[GDRIVE]\ntype = drive\ntoken = {}\n\n[box-s3]\ntype = s3\n").unwrap();
+        let r = Registry::new(paths);
+        let remotes: Vec<_> = r.list().into_iter().filter(|s| matches!(s.origin, Origin::Rclone { .. })).collect();
+        assert_eq!(
+            remotes.iter().map(|s| (s.id.0.as_str(), s.group)).collect::<Vec<_>>(),
+            [("rclone:GDRIVE", Group::Cloud), ("rclone:box-s3", Group::Cloud)]
+        );
+        assert_eq!(remotes[0].origin, Origin::Rclone { remote: "GDRIVE".into(), kind: "drive".into() });
+        assert!(r.rclone().is_some());
     }
 
     #[tokio::test]

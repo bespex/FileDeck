@@ -8,6 +8,7 @@ import { LOCALE } from "../i18n";
 import { noteRecent, sourceById } from "./sources";
 import { startJob } from "./transfers";
 import { store } from "./store";
+import { uiStore } from "./ui";
 
 export type SortKey = "name" | "size" | "modified";
 
@@ -25,14 +26,18 @@ export interface Pane {
   cursor: number;
   anchor: number | null;
   sort: { key: SortKey; desc: boolean };
-  editing: { kind: "rename"; locator: string } | { kind: "mkdir" } | null;
+  editing: { kind: "rename"; locator: string } | { kind: "mkdir" } | { kind: "mkfile" } | null;
   showHidden: boolean;
+  /** Locked to its source: opening another one asks first (folders within it stay free). */
+  locked: boolean;
 }
 
 export interface DeckState {
   panes: [Pane, Pane];
   active: 0 | 1;
   dual: boolean;
+  /** The left pane's share of the Deck's width when there are two (dragged at the Deck bar). */
+  split: number;
 }
 
 const emptyPane = (): Pane => ({
@@ -48,9 +53,10 @@ const emptyPane = (): Pane => ({
   sort: { key: "name", desc: false },
   editing: null,
   showHidden: false,
+  locked: false,
 });
 
-export const deckStore = store<DeckState>({ panes: [emptyPane(), emptyPane()], active: 0, dual: false });
+export const deckStore = store<DeckState>({ panes: [emptyPane(), emptyPane()], active: 0, dual: false, split: 0.5 });
 
 export type Side = 0 | 1;
 export const other = (side: Side): Side => (side === 0 ? 1 : 0);
@@ -81,15 +87,24 @@ export function sorted(p: Pane): FileEntry[] {
     modified: (a, b) => (a.modified ?? "").localeCompare(b.modified ?? "") || c.compare(a.name, b.name),
   };
   const sign = p.sort.desc ? -1 : 1;
-  return list.sort((a, b) => dir(a) - dir(b) || sign * by[p.sort.key](a, b));
+  // Entries without a value for the key (folders have no size) have nothing to reverse: they stay
+  // in name order, so turning the direction does not shuffle the folders.
+  const unset = (e: FileEntry) => (p.sort.key === "size" ? e.size == null : p.sort.key === "modified" ? !e.modified : false);
+  return list.sort(
+    (a, b) => dir(a) - dir(b) || (unset(a) && unset(b) ? c.compare(a.name, b.name) : sign * by[p.sort.key](a, b)),
+  );
 }
 
 export function sortBy(side: Side, key: SortKey) {
   patch(side, (p) => ({ sort: { key, desc: p.sort.key === key ? !p.sort.desc : false } }));
 }
 
-export function toggleHidden(side: Side) {
-  patch(side, (p) => ({ showHidden: !p.showHidden }));
+/** Hidden files show in both panes or in neither (one switch on the Deck bar). */
+export function toggleHidden() {
+  deckStore.set((s) => {
+    const showHidden = !s.panes[0].showHidden;
+    return { ...s, panes: [{ ...s.panes[0], showHidden }, { ...s.panes[1], showHidden }] };
+  });
 }
 
 // ---- Loading ----
@@ -146,7 +161,12 @@ export const reload = (side: Side) => {
 };
 
 /** Opens a source in a pane, in its start folder; the second pane appears if needed. */
-export async function openSource(side: Side, source: string) {
+export async function openSource(side: Side, source: string, unlocked = false) {
+  const p = pane(side);
+  if (p.locked && p.source && p.source !== source && !unlocked) {
+    uiStore.set((u) => ({ ...u, lockedPane: { side, source } }));
+    return;
+  }
   if (side === 1) deckStore.set((s) => ({ ...s, dual: true }));
   setActive(side);
   patch(side, { source, dir: null, entries: [], error: null, loading: true, selected: [] });
@@ -213,6 +233,25 @@ export function setDual(dual: boolean) {
   deckStore.set((s) => ({ ...s, dual, active: dual ? s.active : 0 }));
 }
 
+export function setSplit(split: number) {
+  deckStore.set((s) => ({ ...s, split }));
+}
+
+export function toggleLock(side: Side) {
+  patch(side, (p) => ({ locked: !p.locked }));
+}
+
+/** Left and right change places (Ctrl+F3); the focus goes with its pane. */
+export function swap() {
+  // A folder still loading would land in the wrong pane: stop both and load them again afterwards
+  const loading = [pane(0).loading, pane(1).loading];
+  tokens[0]++;
+  tokens[1]++;
+  deckStore.set((s) => ({ ...s, panes: [s.panes[1], s.panes[0]], active: other(s.active) }));
+  if (loading[1]) reload(0);
+  if (loading[0]) reload(1);
+}
+
 // ---- Selection ----
 
 export function select(side: Side, index: number, how: "only" | "toggle" | "range") {
@@ -270,6 +309,13 @@ export function startMkdir(side: Side) {
   if (pane(side).dir) patch(side, { editing: { kind: "mkdir" } });
 }
 
+export function startMkfile(side: Side) {
+  if (pane(side).dir) patch(side, { editing: { kind: "mkfile" } });
+}
+
+/** A new folder or file is being named: its row stands first in the list. */
+export const isNewRow = (p: Pane) => p.editing?.kind === "mkdir" || p.editing?.kind === "mkfile";
+
 export const stopEditing = (side: Side) => patch(side, { editing: null });
 
 /** Ends an inline edit; an error stays in the pane (with its hint) and the field stays open. */
@@ -281,8 +327,8 @@ export async function commitEdit(side: Side, name: string): Promise<CoreError | 
     return null;
   }
   try {
-    if (p.editing.kind === "mkdir") {
-      const made = await be.makeFolder(p.source, p.dir, value);
+    if (p.editing.kind === "mkdir" || p.editing.kind === "mkfile") {
+      const made = await (p.editing.kind === "mkdir" ? be.makeFolder : be.makeFile)(p.source, p.dir, value);
       patch(side, { editing: null, selected: [made.locator] });
     } else {
       const at = p.editing.locator;
@@ -366,6 +412,67 @@ export function startDeck() {
   if (started) return;
   started = true;
   void be.onDirChanged(({ source, dir }) => folderChanged(source, dir));
+  void restoreView().finally(() => deckStore.subscribe(saveView));
+}
+
+// ---- The view across starts ----
+// Panes, split, the source and folder of each pane and how it is sorted come back on the next start
+// (in ui.json, like the zone widths).
+
+interface SavedPane {
+  source: string;
+  dir: string;
+  sort: Pane["sort"];
+  locked?: boolean;
+}
+interface SavedView {
+  dual: boolean;
+  active: Side;
+  split: number;
+  showHidden: boolean;
+  panes: [SavedPane | null, SavedPane | null];
+}
+
+function viewOf(s: DeckState): SavedView {
+  const one = (p: Pane): SavedPane | null => (p.source && p.dir ? { source: p.source, dir: p.dir, sort: p.sort, locked: p.locked } : null);
+  return { dual: s.dual, active: s.active, split: s.split, showHidden: s.panes[0].showHidden, panes: [one(s.panes[0]), one(s.panes[1])] };
+}
+
+let lastSaved = "";
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+function saveView() {
+  const view = JSON.stringify(viewOf(deckStore.get()));
+  if (view === lastSaved) return;
+  // Dragging the split changes it many times a second: write when it rests
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    lastSaved = view;
+    void be.setUiState("view", JSON.parse(view)).catch(() => {});
+  }, 400);
+}
+
+async function restoreView() {
+  const ui = await be.uiState().catch(() => ({}) as Record<string, unknown>);
+  const view = ui.view as SavedView | undefined;
+  if (!view) return;
+  lastSaved = JSON.stringify(view);
+  deckStore.set((s) => ({
+    ...s,
+    dual: !!view.dual,
+    active: view.dual && view.active === 1 ? 1 : 0,
+    split: typeof view.split === "number" ? view.split : 0.5,
+    panes: [0, 1].map((i) => ({ ...s.panes[i], showHidden: !!view.showHidden, sort: view.panes?.[i]?.sort ?? s.panes[i].sort, locked: !!view.panes?.[i]?.locked })) as [Pane, Pane],
+  }));
+  // Only a source that is gone leaves its pane empty; one that cannot be reached now shows why, with
+  // "Try again", and stays remembered
+  const known = new Set((await be.sources().catch(() => [])).map((x) => x.id));
+  await Promise.all(([0, 1] as Side[]).map((side) => (view.panes?.[side] && known.has(view.panes[side].source) ? restorePane(side, view.panes[side]) : null)));
+}
+
+async function restorePane(side: Side, saved: SavedPane) {
+  await load(side, saved.source, saved.dir);
+  // The folder went away in the meantime: the source's start folder instead
+  if (pane(side).error?.kind === "notFound") await openSource(side, saved.source, true);
 }
 
 /** The source's name for display. */

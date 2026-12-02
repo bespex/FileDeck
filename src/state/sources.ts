@@ -62,7 +62,9 @@ export async function startSources() {
   void be.onReach(({ id, reach }) => sourcesStore.set((s) => ({ ...s, reach: { ...s.reach, [id]: reach } })));
   void be.onSourceStatus(({ id, status }) => sourcesStore.set((s) => ({ ...s, status: { ...s.status, [id]: status } })));
   void be.checkReachability().catch(() => {});
-  if (list.some((s) => s.group === "cloud")) {
+  // rclone remotes: one look each, so an expired sign-in shows on the Quai at once
+  for (const s of list.filter((s) => s.origin.type === "rclone")) void be.connectSource(s.id).catch(() => {});
+  if (list.some((s) => s.origin.type === "cloud")) {
     void be
       .protonStatus()
       .then(({ status }) => sourcesStore.set((s) => ({ ...s, status: { ...s.status, "proton:default": status } })))

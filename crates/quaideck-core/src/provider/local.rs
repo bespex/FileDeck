@@ -135,7 +135,15 @@ impl StorageProvider for LocalProvider {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { local_paths: true, server_copy: true, server_move: true, trash: true, dir_size: true, checksum: true }
+        Capabilities {
+            local_paths: true,
+            server_copy: true,
+            server_move: true,
+            trash: true,
+            dir_size: true,
+            checksum: true,
+            terminal: true,
+        }
     }
 
     fn status(&self) -> SourceStatus {
@@ -208,6 +216,26 @@ impl StorageProvider for LocalProvider {
             .await
             .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { exists_error(name) } else { Error::from(e) })?;
         self.entry_of(&path).await
+    }
+
+    async fn create_file(&self, parent: &Locator, name: &str) -> Result<FileEntry> {
+        check_name(name)?;
+        let path = path_of(parent).join(name);
+        tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .await
+            .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { exists_error(name) } else { Error::from(e) })?;
+        self.entry_of(&path).await
+    }
+
+    async fn read_link(&self, at: &Locator) -> Result<String> {
+        Ok(tokio::fs::read_link(path_of(at)).await?.to_string_lossy().into_owned())
+    }
+
+    fn shell_at(&self, dir: &Locator) -> Option<ShellAt> {
+        Some(ShellAt { cwd: Some(path_of(dir)), command: Vec::new() })
     }
 
     async fn rename(&self, at: &Locator, new_name: &str) -> Result<()> {

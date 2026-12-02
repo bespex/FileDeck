@@ -6,7 +6,7 @@ Ziel: Ein Linux-Dateibrowser (Tauri 2, Rust, React, be spex kit), der lokale Pfa
 Proton Drive in einer 3-Zonen-Oberfläche vereint, sich weitgehend selbst einrichtet und Transfers
 zwischen allen Quellen verlässlich ausführt.
 Umfang: `docs/briefing.md` · Architektur: `docs/architektur.md` · Gestaltung: `docs/gestaltung.md` · Einrichtung: `docs/einrichtung.md` · Entscheidungen: `docs/ENTSCHEIDUNGEN.md` · Modellwahl: `docs/modellwahl.md`
-Stand: 2026-11-30
+Stand: 2026-12-01
 
 ## M1: Gerüst, Datenmodell, lokaler Provider, Gestaltungsbasis
 Status: erledigt
@@ -37,9 +37,34 @@ Status: in Arbeit
 Ziel: QuaiDeck fühlt sich im Alltag des Nutzers richtig an: was er beim Testen findet, ist behoben, verbessert oder ergänzt.
 Voraussetzung: M6
 
-- [ ] Rückmeldungen aus den Tests des Nutzers aufnehmen und abarbeiten (interaktive Sitzung; je Punkt ein Schritt hier)
+- [x] Absturz bei jedem Kopieren/Verschieben beheben (Engine startet Jobs ohne Tokio-Laufzeit)
+- [x] Sortieren nach Größe: Ordner ohne Größe bleiben alphabetisch aufsteigend
+- [~] Etikett beim Ziehen folgt Shift (Kopieren/Verschieben), auch ohne Mausbewegung (in Arbeit: Prüfung in der echten App, ob WebKitGTK Shift während des Ziehens meldet)
+- [x] Kontextmenü der Quelle: „Links öffnen“/„Rechts öffnen“, Mittelklick öffnet rechts, Schalter mit Haken statt wechselndem Text, Trennstrich nach den Öffnen-Punkten
+- [x] Kontextmenü im Pane: „Neue Datei“ (Kern: Datei anlegen für alle Provider), Kopieren und Verschieben getrennt, Löschen eigene Gruppe
+- [x] Pfadleiste: lange Pfade besser kürzen, Pfad kopierbar
+- [x] Vertikale Werkzeugleiste zwischen/neben den Panes (Ton des Quai): ein/zwei Panes (F3), Panes tauschen (Strg+F3), versteckte Dateien für beide Seiten; Ziehen an der Leiste verschiebt die Teilung bzw. zieht das zweite Pane heraus; Panes je mit neuer Ordner, neue Datei, Neu laden (D-Eintrag)
+- [x] Panes erhaben oder eingesunken gegenüber Quai und Werkzeugleiste (Gestaltung, D-Eintrag): nach Stilachse „structure“, Vorgabe eingesunken (D26)
+- [x] Ansicht merken: Anzahl Panes, Quellen und Ordner beim nächsten Start
+- [x] Ansicht sperren je Pane (Schalter in der Pane-Leiste): Wechsel der Quelle fragt nach
+- [~] Im Dateimanager öffnen und Terminal hier (lokal; SSH mit tmux-Sitzung je Quelle, falls vorhanden; Terminal `$TERMINAL`, dann `x-terminal-emulator`, in den Einstellungen änderbar; über `Capabilities`, nicht für Proton) (in Arbeit: in der echten App ausprobieren)
+- [x] Ordnerstatistik in eigenem Fenster: Einträge direkt, Dateien rekursiv, Tiefe, Belegung, Symlinks nach außen (aufklappbar)
 
 Prüfung: Der Nutzer arbeitet mit QuaiDeck an seinen echten Quellen und hat keinen offenen Punkt mehr für v0.1.
+
+## M6c: Weitere Speicher über rclone
+Status: in Arbeit
+Ziel: Jedes in rclone eingerichtete Remote (Google Drive, S3 wie Hetzner Object Storage, OneDrive, WebDAV …) erscheint im Quai unter „Cloud“ und verhält sich wie Proton Drive: listen, anlegen, umbenennen, löschen, Transfers zwischen allen Quellen.
+Voraussetzung: M6b
+
+- [x] Entscheidungen festhalten (D-Einträge): rcd als Kindprozess von QuaiDeck auf Unix-Socket ohne Port; nur die vorhandene rclone-Konfiguration, keine eigenen Zugangsdaten; Google-Docs u. Ä. sichtbar, beim Kopieren übersprungen; Papierkorb nach Remote-Typ
+- [x] `provider/rclone/`: rcd starten, beobachten, neu starten; Aufrufe mit Zeitlimit und Abbruch (`job/stop`); Fehler → Schlüssel mit Hinweis (abgelaufene Anmeldung → `rclone config reconnect`)
+- [x] `RcloneProvider`: list, stat, mkdir, rename, delete, upload/download über `copyfile` mit Fortschritt aus `core/stats`, Kopieren/Verschieben auf dem Server; Capabilities aus `fsinfo`
+- [x] Tests gegen das echte rclone mit lokalem Remote statt eines Nachbaus (D29); Vertrags-Testsuite grün
+- [x] Erkennung: Remotes aus `config/listremotes` im Quai, mit Typ-Symbol und Status
+- [~] Lesend gegen das echte `GDRIVE:` prüfen (Beispiel), schreibend nur von Hand durch den Nutzer (in Arbeit: Anmeldung abgelaufen, Nutzer erneuert mit `rclone config reconnect GDRIVE:`)
+
+Prüfung: Google Drive im Quai; eine Datei von lokal nach Google Drive, von dort nach Proton und zurück kopiert; Vertrag grün gegen rclone mit lokalem Remote.
 
 ## M7: Ersteinrichtung und Verbindungsassistent
 Status: offen

@@ -165,7 +165,9 @@ fn world(delay: Duration) -> World {
     let answers = Arc::new(Answers::default());
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
-    let engine = Engine::new(Arc::new(Map(map)), answers.clone(), bridge.clone(), move |e| sink.lock().unwrap().push(e));
+    let engine = Engine::new(Arc::new(Map(map)), answers.clone(), bridge.clone(), tokio::runtime::Handle::current(), move |e| {
+        sink.lock().unwrap().push(e)
+    });
     World { _dirs: dirs, roots, engine, answers, events, bridge }
 }
 
@@ -249,6 +251,10 @@ impl World {
         };
         let id = self.engine.submit(request);
         tokio::time::timeout(Duration::from_secs(30), self.engine.wait(id)).await.expect("job ends")
+    }
+    fn run_id(&self, kind: JobKind, items: &[(&str, &str)], target: (&str, &str)) -> u64 {
+        let items = items.iter().map(|(s, r)| self.at(s, r)).collect();
+        self.engine.submit(JobRequest { kind, items, target: self.at(target.0, target.1), on_conflict: None })
     }
     fn read(&self, source: &str, rel: &str) -> String {
         std::fs::read_to_string(self.path(source, rel)).unwrap_or_else(|_| "<missing>".into())
@@ -424,4 +430,43 @@ async fn documents_are_skipped_and_nothing_goes_into_itself() {
 #[test]
 fn free_space_is_known() {
     assert!(transfer::free_space(Path::new("/")).unwrap() > 0);
+}
+
+/// Tauri runs synchronous commands on the main thread, outside any Tokio runtime: `submit` and
+/// `retry` from there must still start the job (this used to panic and, with panic = "abort",
+/// end the app on every copy or move).
+#[tokio::test(flavor = "multi_thread")]
+async fn submit_and_retry_from_a_thread_without_a_runtime() {
+    let w = Arc::new(world(Duration::ZERO));
+    w.put("a", "brief.txt", "Hallo");
+    let id = {
+        let w = w.clone();
+        std::thread::spawn(move || {
+            assert!(tokio::runtime::Handle::try_current().is_err(), "no runtime on this thread");
+            w.engine.submit(JobRequest {
+                kind: JobKind::Copy,
+                items: vec![w.at("a", "brief.txt")],
+                target: w.at("b", ""),
+                on_conflict: None,
+            })
+        })
+        .join()
+        .expect("submit does not panic")
+    };
+    let info = tokio::time::timeout(Duration::from_secs(30), w.engine.wait(id)).await.expect("job ends");
+    done(&info);
+    assert_eq!(w.read("b", "brief.txt"), "Hallo");
+
+    // Retry needs a failed or cancelled job: a source that is gone fails it
+    std::fs::remove_file(w.path("a", "brief.txt")).unwrap();
+    std::fs::remove_file(w.path("b", "brief.txt")).unwrap();
+    let id = w.run_id(JobKind::Copy, &[("a", "brief.txt")], ("b", ""));
+    let info = w.engine.wait(id).await;
+    assert!(matches!(info.state, JobState::Failed { .. }), "{:?}", info.state);
+    w.put("a", "brief.txt", "wieder");
+    let w2 = w.clone();
+    std::thread::spawn(move || w2.engine.retry(id)).join().expect("retry does not panic").unwrap();
+    let info = tokio::time::timeout(Duration::from_secs(30), w.engine.wait(id)).await.expect("job ends");
+    done(&info);
+    assert_eq!(w.read("b", "brief.txt"), "wieder");
 }

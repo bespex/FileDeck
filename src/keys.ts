@@ -48,7 +48,8 @@ export function onKey(e: KeyboardEvent) {
   const handled = (() => {
     switch (e.key) {
       case "F3":
-        deck.setDual(!dual);
+        if (ctrl) deck.swap();
+        else deck.setDual(!dual);
         return true;
       case "F6":
         cycle(e.shiftKey);
@@ -101,6 +102,9 @@ export function onKey(e: KeyboardEvent) {
       case e.key === "F7":
         deck.startMkdir(side);
         return true;
+      case e.key === "F4" && e.shiftKey:
+        deck.startMkfile(side);
+        return true;
       case e.key === "F5":
         askTransfer(side, e.shiftKey);
         return true;
@@ -127,7 +131,7 @@ export function onKey(e: KeyboardEvent) {
         if (p.source && p.dir) deck.paste({ source: p.source, locator: p.dir });
         return true;
       case e.key === "h" && ctrl:
-        deck.toggleHidden(side);
+        deck.toggleHidden();
         return true;
     }
     return false;

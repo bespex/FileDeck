@@ -91,6 +91,61 @@
   box-shadow: var(--sx-shadow-1, none);
 }
 
+/*
+ * The Deck's depth (D26) follows the kit's style axis "structure": the panes lie on a ground in the
+ * tone of the Quai (with the Deck bar on it), let in like wells (surfaces, the calm default), raised
+ * like sheets (depth), or flat with hairlines and no gap (lines). The shadow of a well is drawn over
+ * the pane's content (::after), since the rows' own backgrounds would hide an inset shadow.
+ */
+.qd-deck-ground {
+  background: var(--sx-surface, var(--sx-panel));
+}
+.qd-deck {
+  --qd-deck-gap: 6px;
+}
+.qd-pane {
+  position: relative;
+  margin: var(--qd-deck-gap);
+  border-radius: var(--sx-radius-m, 6px);
+  overflow: hidden;
+}
+.qd-pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* A well: shadowed under its top and left rim, its lower rim catches the light */
+  box-shadow:
+    inset 0 0 0 1px var(--sx-divider),
+    inset 0 6px 10px -5px var(--sx-shadow),
+    inset 0 2px 3px -1px var(--sx-shadow),
+    inset 4px 0 8px -6px var(--sx-shadow),
+    inset 0 -1px 0 color-mix(in oklab, var(--sx-ink) 10%, transparent);
+}
+[data-sx-structure="depth"] .qd-pane {
+  /* A sheet: lit along its top edge, a shadow below (the light edge carries it on dark themes) */
+  box-shadow:
+    0 0 0 1px var(--sx-divider),
+    0 2px 3px var(--sx-shadow),
+    0 10px 22px -10px var(--sx-shadow);
+}
+[data-sx-structure="depth"] .qd-pane::after {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--sx-ink) 10%, transparent);
+}
+[data-sx-structure="lines"] .qd-deck {
+  --qd-deck-gap: 0px;
+}
+[data-sx-structure="lines"] .qd-pane {
+  border-radius: 0;
+}
+[data-sx-structure="lines"] .qd-pane::after {
+  box-shadow: none;
+}
+[data-sx-structure="lines"] .qd-deck-bar {
+  border-inline: 1px solid var(--sx-divider);
+}
+
 /* Floating things (menus, dialogs, labels) take the kit's strong shadow */
 .qd-float {
   box-shadow: var(--sx-shadow-2, 0 14px 36px -6px rgb(0 0 0 / 0.45));

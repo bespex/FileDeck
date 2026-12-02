@@ -382,7 +382,13 @@ async fn transfers_local_to_sftp_to_proton_and_within_sftp() {
 
     let map = [local.clone(), sftp.clone(), proton.clone()].into_iter().map(|p| (p.id().clone(), p)).collect();
     let bridge = tempfile::tempdir().unwrap();
-    let engine = Engine::new(Arc::new(Sources(map)), Arc::new(TestAsker::default()), bridge.path().join("b"), |_| {});
+    let engine = Engine::new(
+        Arc::new(Sources(map)),
+        Arc::new(TestAsker::default()),
+        bridge.path().join("b"),
+        tokio::runtime::Handle::current(),
+        |_| {},
+    );
     let home = sftp.root().await.unwrap();
     let base = sftp.mkdir(&home, &format!("transfer-{}", std::process::id())).await.unwrap().locator;
     let at = |p: &Arc<dyn StorageProvider>, l: Locator| Endpoint { source: p.id().clone(), locator: l };
@@ -465,4 +471,40 @@ async fn deleting_with_rm_when_shell_commands_are_allowed() {
     p.delete(&dir, DeleteMode::Permanent).await.expect("rm -rf");
     assert_eq!(p.stat(&dir).await.unwrap_err().kind, ErrorKind::NotFound);
     assert_eq!(p.delete(&dir, DeleteMode::Permanent).await.unwrap_err().kind, ErrorKind::NotFound, "missing stays an error");
+}
+
+/// Folder statistics over SFTP: links are read (`read_link`) and judged inside or outside.
+#[tokio::test]
+async fn folder_statistics_read_links() {
+    let Some(work) = work() else { return };
+    // The links are made with the ssh command (the provider makes no links); never the user's config
+    let made = std::process::Command::new("ssh")
+        .args(["-F", "/dev/null", "-i"])
+        .arg(work.join("id_plain"))
+        .args([
+            "-p",
+            &SHELL.to_string(),
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "LogLevel=ERROR",
+        ])
+        .args([
+            "quai@127.0.0.1",
+            "rm -rf stats && mkdir -p stats/a && printf hallo > stats/a/f && ln -s /etc stats/raus && ln -s a/f stats/innen",
+        ])
+        .status()
+        .expect("ssh");
+    assert!(made.success());
+    let p = provider(target(&work, "stats", "127.0.0.1", SHELL, Some("id_plain")), true, Arc::new(TestAsker::trusting()), Arc::default());
+    let at = quaideck_core::Locator::new("/home/quai/stats");
+    let s = quaideck_core::stats::scan(&p, &at, |_| {}, tokio_util::sync::CancellationToken::new()).await.expect("scan");
+    assert_eq!((s.direct, s.files, s.dirs, s.links, s.bytes, s.depth), (3, 1, 1, 2, 5, 2));
+    assert_eq!(s.links_out.iter().map(|l| (l.link.name(), l.target.as_str())).collect::<Vec<_>>(), [("raus", "/etc")]);
 }

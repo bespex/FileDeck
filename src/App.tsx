@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AskDialog, DeleteDialog, DragLabel, TargetPicker, TransferConfirm } from "./components/Dialogs";
+import { AskDialog, DeleteDialog, DragLabel, LockedPaneDialog, NoticeDialog, StatsDialog, TargetPicker, TransferConfirm } from "./components/Dialogs";
 import { ContextMenu } from "./components/ContextMenu";
 import { Deck } from "./components/Deck";
 import { Divider } from "./components/Divider";
@@ -59,12 +59,12 @@ export default function App() {
   }, []);
 
   const panes = dual ? 2 : 1;
-  const fits = (quai: number, transfers: number) => width >= quai + transfers + panes * LIMITS.pane + 2;
+  const fits = (quai: number, transfers: number) => width >= quai + transfers + panes * LIMITS.pane + LIMITS.deckBar + 2;
   const slimTransfers = !fits(layout.quai, layout.transfers);
   const compactQuai = slimTransfers && !fits(layout.quai, LIMITS.transfersSlim);
   const quaiWidth = compactQuai ? 48 : layout.quai;
   const transfersOpen = layout.transfersOpen && !slimTransfers;
-  const tabs = dual && width - quaiWidth - (transfersOpen ? layout.transfers : LIMITS.transfersSlim) < 2 * LIMITS.pane;
+  const tabs = dual && width - quaiWidth - (transfersOpen ? layout.transfers : LIMITS.transfersSlim) - LIMITS.deckBar < 2 * LIMITS.pane;
 
   // A new job opens the bar, if there is room; else its badge tells (briefing B)
   useEffect(() => {
@@ -112,6 +112,9 @@ export default function App() {
       <ContextMenu />
       <DeleteDialog />
       <TransferConfirm />
+      <LockedPaneDialog />
+      <NoticeDialog />
+      <StatsDialog />
       <TargetPicker />
       <AskDialog />
       <DragLabel />

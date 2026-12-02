@@ -65,6 +65,8 @@ export interface Settings {
   language?: "en" | "de";
   appearance?: Appearance;
   proton_cli?: string;
+  /** The terminal program for "Terminal here"; unset: `$TERMINAL`, then the usual ones. */
+  terminal?: string;
 }
 
 export const settings = (): Promise<Settings> => (inTauri ? invoke<Settings>("settings") : (mockSettings.all() as Promise<Settings>));
@@ -100,7 +102,9 @@ export type Origin =
   | { type: "sshHost"; alias: string; hostname: string | null; user: string | null; port: number | null; file: string; line: number }
   | { type: "ownServer"; hostname: string; user: string | null; port: number }
   | { type: "gone" }
-  | { type: "cloud"; cli: string };
+  | { type: "cloud"; cli: string }
+  /** A remote of rclone (M6c): its name in rclone.conf and its type ("drive", "s3" …). */
+  | { type: "rclone"; remote: string; kind: string };
 
 export interface SourceInfo {
   id: string;
@@ -149,7 +153,7 @@ export interface FileEntry {
   size: number | null;
   modified: string | null;
   source: string;
-  flags: { hidden: boolean; nameUnreadable: boolean; notTransferable: boolean; readOnly: boolean; sizeEstimated: boolean };
+  flags: { hidden: boolean; nameUnreadable: boolean; notTransferable: boolean; readOnly: boolean; sizeEstimated: boolean; sameName: boolean };
 }
 
 export const isDirLike = (e: FileEntry) => e.kind.type === "dir" || (e.kind.type === "symlink" && e.kind.target === "dir");
@@ -161,6 +165,7 @@ export interface Capabilities {
   trash: boolean;
   dirSize: boolean;
   checksum: boolean;
+  terminal: boolean;
 }
 
 export type JobKind = "copy" | "move";
@@ -334,6 +339,7 @@ const MOCK_SOURCES: SourceInfo[] = [
     shell: false,
   },
   { id: "proton:default", name: "Proton Drive", group: "cloud", origin: { type: "cloud", cli: "~/apps/proton-drive" }, hidden: false, autoHidden: false, new: false, start: null, shell: false },
+  { id: "rclone:GDRIVE", name: "GDRIVE", group: "cloud", origin: { type: "rclone", remote: "GDRIVE", kind: "drive" }, hidden: false, autoHidden: false, new: true, start: null, shell: false },
 ];
 
 const ROOTS: Record<string, string> = {
@@ -342,6 +348,7 @@ const ROOTS: Record<string, string> = {
   "ssh:hetzner-box": "/home",
   "ssh:build-01": "/root",
   "proton:default": "/my-files",
+  "rclone:GDRIVE": "/",
 };
 
 /** Per source: path → entries of that folder. The big folder is made when first opened. */
@@ -357,7 +364,7 @@ function entry(source: string, dir: string, name: string, kind: "file" | "dir", 
     size: kind === "file" ? size : null,
     modified,
     source,
-    flags: { hidden: name.startsWith("."), nameUnreadable: false, notTransferable: name.endsWith(".protondoc"), readOnly: false, sizeEstimated: false },
+    flags: { hidden: name.startsWith("."), nameUnreadable: false, notTransferable: name.endsWith(".protondoc") || name.endsWith(".gdoc"), readOnly: false, sizeEstimated: false, sameName: false },
   };
 }
 
@@ -390,6 +397,7 @@ if (!inTauri) {
   tree(`local:${HOME}/Dokumente`, `${HOME}/Dokumente`, { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } });
   tree("ssh:hetzner-box", "/home", { backups: { "2026": { "fotos-november.tar": 1_240_000_000 }, "2025": {} }, "readme.txt": 812 });
   tree("ssh:build-01", "/root", { releases: { "v0.1.0": { "quaideck.deb": 12_331_022 } }, "build.log": 88_102 });
+  tree("rclone:GDRIVE", "/", { "Meine Ablage": { "Lebenslauf.pdf": 140_220 }, Fotos: { "Leuchtturm.jpg": 2_880_101 }, "Projektplan.gdoc": 0 });
   tree("proton:default", "/my-files", { Fotos: { "Hafen.jpg": 3_412_998 }, "Steuer 2025": { "Belege.zip": 8_000_123 }, "Notizen.protondoc": 1_200, "Rechnung.pdf": 51_877 });
 }
 
@@ -554,9 +562,17 @@ export const sourceCapabilities = (id: string): Promise<Capabilities> =>
         trash: !id.startsWith("ssh"),
         dirSize: true,
         checksum: id.startsWith("local:"),
+        terminal: !id.startsWith("proton"),
       });
 
-export const connectSource = (id: string): Promise<void> => (inTauri ? invoke("connect_source", { id }) : Promise.resolve());
+export const openInFileManager = (id: string, dir: string): Promise<void> =>
+  inTauri ? invoke("open_in_file_manager", { id, dir }) : (console.info("open in file manager", id, dir), Promise.resolve());
+
+export const openTerminal = (id: string, dir: string): Promise<void> =>
+  inTauri ? invoke("open_terminal", { id, dir }) : (console.info("open terminal", id, dir), Promise.resolve());
+
+export const connectSource = (id: string): Promise<void> =>
+  inTauri ? invoke("connect_source", { id }) : (id.startsWith("rclone:") && mockEmit("source_status", { id, status: { state: "ready" } }), Promise.resolve());
 
 export const sourceRoot = (id: string): Promise<string> => (inTauri ? invoke<string>("source_root", { id }) : Promise.resolve(ROOTS[id] ?? "/"));
 
@@ -578,6 +594,64 @@ export async function listDir(id: string, dir: string, onBatch: (batch: FileEntr
   }
 }
 
+/** Folder statistics (stats.rs): counts so far now and then, the whole at the end. */
+export interface DirStats {
+  direct: number;
+  directDirs: number;
+  files: number;
+  dirs: number;
+  links: number;
+  others: number;
+  depth: number;
+  bytes: number;
+  largest: { locator: string; size: number } | null;
+  linksOut: { link: string; target: string }[];
+  linksOutCount: number;
+  unreadable: string[];
+  unreadableCount: number;
+  scanned: number;
+  done: boolean;
+}
+
+let statsJob = 0;
+
+/** Starts counting; `cancel` stops it (the promise then fails with kind "cancelled"). */
+export function dirStats(id: string, dir: string, onProgress: (s: DirStats) => void): { done: Promise<DirStats>; cancel: () => void } {
+  const job = ++statsJob;
+  if (inTauri) {
+    const done = import("@tauri-apps/api/core").then(({ Channel }) => {
+      const progress = new Channel<DirStats>();
+      progress.onmessage = onProgress;
+      return invoke<DirStats>("dir_stats", { id, dir, job, progress });
+    });
+    return { done, cancel: () => void invoke("dir_stats_cancel", { job }) };
+  }
+  // The mock counts up for two seconds, so the waiting can be seen
+  let stopped = false;
+  const done = (async () => {
+    const s: DirStats = { direct: 7, directDirs: 3, files: 0, dirs: 0, links: 0, others: 0, depth: 0, bytes: 0, largest: null, linksOut: [], linksOutCount: 0, unreadable: [], unreadableCount: 0, scanned: 0, done: false };
+    for (let i = 1; i <= 12; i++) {
+      await wait(170);
+      if (stopped) throw mockError("cancelled", "cancelled");
+      Object.assign(s, { files: i * 913, dirs: i * 41, links: i, bytes: i * 734_003_200, depth: Math.min(9, 2 + i), scanned: i * 41 });
+      onProgress({ ...s });
+    }
+    return {
+      ...s,
+      largest: { locator: `${dir}/Videos/Urlaub-2025.mkv`, size: 4_294_967_296 },
+      linksOut: [
+        { link: `${dir}/aktuell`, target: "/srv/releases/2026-11" },
+        { link: `${dir}/node_modules/.bin/tsc`, target: "../../../shared/typescript/bin/tsc" },
+      ],
+      linksOutCount: 2,
+      unreadable: [`${dir}/.cache/root-only`],
+      unreadableCount: 1,
+      done: true,
+    };
+  })();
+  return { done, cancel: () => void (stopped = true) };
+}
+
 export const statEntry = (id: string, at: string): Promise<FileEntry> => {
   if (inTauri) return invoke<FileEntry>("stat_entry", { id, at });
   const dir = at.slice(0, at.lastIndexOf("/")) || "/";
@@ -594,6 +668,16 @@ export async function makeFolder(id: string, parent: string, name: string): Prom
   const e = entry(id, parent, name, "dir", null, now);
   list.push(e);
   fs.get(id)!.set(e.locator, []);
+  mockEmit("dir_changed", { source: id, dir: parent });
+  return e;
+}
+
+export async function makeFile(id: string, parent: string, name: string): Promise<FileEntry> {
+  if (inTauri) return invoke<FileEntry>("make_file", { id, parent, name });
+  const list = mockFolder(id, parent)!;
+  if (list.some((e) => e.name === name)) throw mockError("alreadyExists", name, "“{name}” already exists here.", { name });
+  const e = entry(id, parent, name, "file", 0, now);
+  list.push(e);
   mockEmit("dir_changed", { source: id, dir: parent });
   return e;
 }

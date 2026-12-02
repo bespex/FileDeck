@@ -42,8 +42,8 @@ herunterladen, Datei hochladen.
 ### B. UI-Layout (3 Zonen)
 
 - **Links – Quai:** dauerhaft sichtbar, gruppiert nach Lokal, Server (SSH), Cloud. Statusindikator je
-  Quelle (Verbunden/Bereit, Nicht verbunden, Authentifizierungs-/CLI-Fehler). Klick öffnet im aktiven
-  Pane, Mittelklick/Kontextmenü im zweiten Pane.
+  Quelle (Verbunden/Bereit, Nicht verbunden, Authentifizierungs-/CLI-Fehler). Klick öffnet links,
+  Mittelklick rechts (D24).
 - **Mitte – Deck:** Single-/Dual-Pane umschaltbar (Button, F3). Editierbare Pfadleiste (Breadcrumbs),
   Dateiliste (Name, Größe, Änderungsdatum), Basis-Aktionen (Ordner erstellen, Umbenennen, Löschen,
   Öffnen mit System-Standardanwendung). Dezente Ladeanzeige je Pane.

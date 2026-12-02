@@ -367,7 +367,20 @@ impl StorageProvider for SftpProvider {
             trash: false,
             dir_size: shell,
             checksum: shell,
+            terminal: true,
         }
+    }
+
+    /// `ssh -t` to the host the way the terminal reaches it: the alias (so ~/.ssh/config applies), or
+    /// the parts of an own server.
+    fn shell_at(&self, dir: &Locator) -> Option<ShellAt> {
+        let mut command = vec!["ssh".to_owned(), "-t".to_owned()];
+        match &self.spec {
+            TargetSpec::Alias(alias) => command.push(alias.clone()),
+            TargetSpec::Fixed(t) => command.extend(target::ssh_args(t)),
+        }
+        command.push(server_ops::terminal_script(dir.as_str()));
+        Some(ShellAt { cwd: None, command })
     }
 
     fn status(&self) -> SourceStatus {
@@ -409,6 +422,10 @@ impl StorageProvider for SftpProvider {
 
     async fn stat(&self, at: &Locator) -> Result<FileEntry> {
         reading!(self, |c| self.stat_on(&c, at).await)
+    }
+
+    async fn read_link(&self, at: &Locator) -> Result<String> {
+        reading!(self, |c| c.sftp.read_link(at.as_str()).await.map_err(|e| sftp_error(e, at.as_str())))
     }
 
     async fn mkdir(&self, parent: &Locator, name: &str) -> Result<FileEntry> {

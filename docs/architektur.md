@@ -59,7 +59,7 @@ Stand nach M2 (`crates/quaideck-core/src/provider/mod.rs`):
 #[async_trait]
 pub trait StorageProvider: Send + Sync {
     fn id(&self) -> &SourceId;
-    fn capabilities(&self) -> Capabilities;   // server_copy, server_move, trash, dir_size, checksum
+    fn capabilities(&self) -> Capabilities;   // server_copy, server_move, trash, dir_size, checksum, terminal
     fn status(&self) -> SourceStatus;
     fn watch_status(&self) -> watch::Receiver<SourceStatus>;   // für den Quai
     async fn connect(&self) -> Result<()>;    // Operationen verbinden auch von selbst
@@ -69,6 +69,8 @@ pub trait StorageProvider: Send + Sync {
     fn list(&self, dir: &Locator) -> BoxStream<'_, Result<Vec<FileEntry>>>;  // in Paketen
     async fn stat(&self, at: &Locator) -> Result<FileEntry>;
     async fn mkdir(&self, parent: &Locator, name: &str) -> Result<FileEntry>;
+    // Standard: eine leere Datei hochladen (Conflict::Fail); lokal direkt angelegt
+    async fn create_file(&self, parent: &Locator, name: &str) -> Result<FileEntry>;
     async fn rename(&self, at: &Locator, new_name: &str) -> Result<()>;      // nie über einen bestehenden Namen
     async fn delete(&self, at: &Locator, mode: DeleteMode) -> Result<()>;   // Trash | Permanent
 
@@ -80,6 +82,10 @@ pub trait StorageProvider: Send + Sync {
     async fn server_move(&self, at: &Locator, parent: &Locator) -> Result<()> { unsupported }
     async fn dir_size(&self, at: &Locator) -> Result<u64> { unsupported }
     async fn checksum(&self, at: &Locator) -> Result<String> { unsupported }   // SHA-256, hex
+    // „Terminal hier“ (D28): lokal eine Shell im Ordner, SFTP `ssh -t` mit tmux-Sitzung `quaideck`
+    fn shell_at(&self, dir: &Locator) -> Option<ShellAt> { None }
+    // Ziel eines Links, wie im Link geschrieben (Ordnerstatistik: Links nach außen)
+    async fn read_link(&self, at: &Locator) -> Result<String> { unsupported }
 }
 ```
 
@@ -113,7 +119,7 @@ sind POSIX mit `\/` für einen Schrägstrich im Namen; ein nicht lesbarer Name w
 Quellen. Ändern sich Erkennung oder Status, sendet sie `sources_changed` bzw. `source_status`.
 
 Ids: `local:home`, `local:<pfad>` (XDG-Ordner, Lesezeichen), `local:mount:<pfad>`, `ssh:<alias>`,
-`ssh-own:<uuid>`. Eine Quelle ist „neu“, bis der Nutzer sie gesehen hat (`seen.json` im Zustandsordner;
+`ssh-own:<uuid>`, `proton:default`, `rclone:<remote>`. Eine Quelle ist „neu“, bis der Nutzer sie gesehen hat (`seen.json` im Zustandsordner;
 vor dem ersten „Quai übernehmen“ ist alles neu, selbst angelegte Server nie). Ein gesehener Host, der aus
 der ssh-config verschwindet, bleibt mit `Origin::Gone`, bis man ihn entfernt. Eine unlesbare
 `sources.toml` wird nie überschrieben. Beobachtet werden mit `notify` die Ordner der ssh-config und
@@ -140,6 +146,17 @@ wiederholt werden. Angemeldet wird in OpenSSHs Reihenfolge: Agent-Schlüssel (di
 genannten zuerst), Schlüsseldateien, Keyboard-Interactive, Passwort (`connect.rs`). `known_hosts` liest
 `known_hosts.rs` selbst (gehasht, `[host]:port`, Wildcards, `@revoked`), damit eine unlesbare Zeile nicht
 die ganze Datei unbrauchbar macht.
+
+**rclone (M6c, `provider/rclone/`, D29):** Jedes Remote der `rclone.conf` ist eine Quelle; alle teilen
+sich einen `rclone rcd`, den QuaiDeck beim ersten Gebrauch als Kindprozess startet (`rcd.rs`): Unix-Socket
+im privaten Ordner `$XDG_RUNTIME_DIR/quaideck-run` (0700), kein TCP-Port, `PR_SET_PDEATHSIG`, damit er mit
+QuaiDeck endet; antwortet er nicht mehr, startet der nächste Aufruf ihn neu. Aufrufe sind HTTP/1.0-POSTs
+mit JSON (Zeitlimit 90 s). Up-, Downloads und Kopien auf dem Server laufen als rclone-Job
+(`_async`, eigene `_group`): Fortschritt aus `core/stats`, Abbruch über `job/stop`. Was ein Remote auf dem
+Server kann, sagt `operations/fsinfo` (`Copy`, `Move`, `DirMove` → `Capabilities`); den Papierkorb kennt
+QuaiDeck je Typ (Google Drive, OneDrive), endgültiges Löschen über einen Verbindungs-Parameter
+(`NAME,use_trash=false:`). Fehlertexte von rclone werden zu Fehlerarten; eine abgelaufene Anmeldung wird
+`AuthRequired` mit dem Befehl `rclone config reconnect NAME:` als Hinweis.
 
 ## 5. Rückfragen (`ask`)
 
@@ -199,7 +216,7 @@ Einstellungen), `opened.rs` beobachtet geöffnete entfernte Dateien (D16).
 
 | Richtung | Mittel | Beispiele |
 |---|---|---|
-| UI → Kern | Tauri-Command | `sources`, `list` (mit Channel), `mkdir`, `rename`, `delete`, `open_default`, `transfer`, `cancel_job`, `retry_job`, `answer`, `diagnose`, `discover` |
+| UI → Kern | Tauri-Command | `sources`, `list` (mit Channel), `mkdir`, `make_file`, `rename`, `delete`, `open_default`, `transfer`, `cancel_job`, `retry_job`, `answer`, `diagnose`, `discover` |
 | Kern → UI, laufend | Channel je Anfrage | Pakete eines Listings, Schritte der Diagnose |
 | Kern → UI, Ereignisse | Event | `sources_changed`, `source_status`, `job_updated`, `dir_changed`, `ask` |
 

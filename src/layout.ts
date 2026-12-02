@@ -16,6 +16,8 @@ export const LIMITS = {
   /** The folded transfer bar: symbol and badge */
   transfersSlim: 40,
   pane: 320,
+  /** The bar beside or between the panes (D25) */
+  deckBar: 36,
 } as const;
 
 const DEFAULT: Layout = { quai: LIMITS.quai.standard, transfers: LIMITS.transfers.standard, transfersOpen: true };
