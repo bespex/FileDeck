@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { clipboard, deckStore, openSource, paste, transferTo, type Side } from "../state/deck";
 import { dotOf, dropFolderOf, setShowHidden, sourcesStore, type Dot as DotKind } from "../state/sources";
 import { useStore } from "../state/store";
-import { DRAG_TYPE, dragging, dragSeq, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
+import { DRAG_TYPE, dragging, dragMoves, dragSeq, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
 import { Dot } from "./Dot";
 import { shortPath } from "../format";
 
@@ -191,10 +191,11 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
   };
   // The folder is looked up; a later dragover may have answered first (showDragLabel drops this one then)
   const label = async (e: React.DragEvent, dir?: string) => {
-    const { clientX: x, clientY: y, shiftKey } = e;
+    const { clientX: x, clientY: y } = e;
+    const move = dragMoves(e);
     const seq = dragSeq();
     const where = dir ?? (await dropFolderOf(s.id));
-    showDragLabel(`${s.name}: ${shortPath(where, 32)}`, shiftKey, x, y, seq);
+    showDragLabel(`${s.name}: ${shortPath(where, 32)}`, move, x, y, seq);
   };
   // While the name is edited the row is no button: a field inside a button gets its keys and clicks wrong
   if (renaming)
@@ -242,7 +243,7 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes(DRAG_TYPE) || s.origin.type === "gone") return;
           e.preventDefault();
-          e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
+          e.dataTransfer.dropEffect = dragMoves(e) ? "move" : "copy";
           void label(e);
           if (!over) {
             setOver(true);
@@ -257,7 +258,7 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
         onDrop={(e) => {
           e.preventDefault();
           const what = dragging;
-          const move = e.shiftKey;
+          const move = dragMoves(e);
           void dropFolderOf(s.id).then((dir) => dropInto(what, dir, move));
         }}
         aria-current={mark?.panes.includes(mark.active) || undefined}
@@ -299,7 +300,7 @@ function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark
               onDrop={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                dropInto(dragging, dir, e.shiftKey);
+                dropInto(dragging, dir, dragMoves(e));
               }}
             >
               {shortPath(dir, 36)}

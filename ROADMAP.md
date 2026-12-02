@@ -39,7 +39,7 @@ Voraussetzung: M6
 
 - [x] Absturz bei jedem Kopieren/Verschieben beheben (Engine startet Jobs ohne Tokio-Laufzeit)
 - [x] Sortieren nach Größe: Ordner ohne Größe bleiben alphabetisch aufsteigend
-- [~] Etikett beim Ziehen folgt Shift (Kopieren/Verschieben), auch ohne Mausbewegung (in Arbeit: Prüfung in der echten App, ob WebKitGTK Shift während des Ziehens meldet)
+- [x] Etikett und Ablegen folgen Shift (Kopieren/Verschieben), auch ohne Mausbewegung; Shift aus den Aktionen, die GTK erlaubt, nicht aus `shiftKey` (in WebKitGTK veraltet); vom Nutzer in der App geprüft
 - [x] Kontextmenü der Quelle: „Links öffnen“/„Rechts öffnen“, Mittelklick öffnet rechts, Schalter mit Haken statt wechselndem Text, Trennstrich nach den Öffnen-Punkten
 - [x] Kontextmenü im Pane: „Neue Datei“ (Kern: Datei anlegen für alle Provider), Kopieren und Verschieben getrennt, Löschen eigene Gruppe
 - [x] Pfadleiste: lange Pfade besser kürzen, Pfad kopierbar

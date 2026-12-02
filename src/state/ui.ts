@@ -1,7 +1,7 @@
 // What floats over the window: a context menu, a confirmation, the target picker, the label beside the
 // pointer while dragging (docs/gestaltung.md, "Drag & Drop").
 
-import type { FileEntry, Role } from "../backend";
+import { inTauri, type FileEntry, type Role } from "../backend";
 import type { Moving, Side } from "./deck";
 import { store } from "./store";
 
@@ -79,6 +79,20 @@ export function showDragLabel(target: string, move: boolean, x: number, y: numbe
 }
 
 export const DRAG_TYPE = "application/x-filedeck";
+
+/**
+ * Whether a drop moves (Shift) or copies, the same for the label and the drop itself.
+ *
+ * In the app (WebKitGTK) `shiftKey` of a drag event is the state of the last key event the page saw:
+ * while GTK drags, the keyboard goes to the drag, so Shift pressed during the drag is missed and one
+ * released during it stays "pressed" for the next drag. GTK itself does see it, and narrows the
+ * actions on offer to "move" while Shift is held: that arrives as `effectAllowed`. The preview
+ * (Chromium) keeps the page's own `effectAllowed` and reports `shiftKey` correctly.
+ */
+export function dragMoves(e: { shiftKey: boolean; dataTransfer: DataTransfer | null }): boolean {
+  if (!inTauri) return e.shiftKey;
+  return e.dataTransfer?.effectAllowed === "move";
+}
 /** A source dragged from the source bar onto a pane opens there (D40). */
 export const SOURCE_DRAG_TYPE = "application/x-filedeck-source";
 /** The source being dragged, so the panes can show where it would open. */

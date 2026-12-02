@@ -571,23 +571,8 @@ export function AppPicker() {
 /** The label beside the pointer while dragging: copy or move, and where. */
 export function DragLabel() {
   const { dragLabel: d } = useStore(uiStore);
-  const shown = d !== null;
-  // WebKitGTK sends dragover only when the pointer moves: pressing or letting go of Shift while
-  // holding still would leave the label wrong until the next move.
-  useEffect(() => {
-    if (!shown) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Shift") return;
-      const move = e.type === "keydown";
-      uiStore.set((u) => (u.dragLabel && u.dragLabel.move !== move ? { ...u, dragLabel: { ...u.dragLabel, move } } : u));
-    };
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("keyup", key, true);
-    return () => {
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("keyup", key, true);
-    };
-  }, [shown]);
+  // The label says only what dragMoves (state/ui.ts) said at the last dragover: the drop asks the same.
+  // GTK sends a new dragover when Shift is pressed or let go, also while the pointer holds still.
   if (!d) return null;
   return (
     <div style={{ left: d.x + 14, top: d.y + 14 }} className="pointer-events-none fixed z-50 rounded-sx-m bg-overlay px-2 py-1 text-xs whitespace-nowrap text-ink fd-float">

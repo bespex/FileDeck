@@ -10,7 +10,7 @@ import { type Side, deckStore, sorted } from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
 import { useStore } from "../state/store";
 import { useAppearance } from "../theme";
-import { copyText, DRAG_TYPE, dragging, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
+import { copyText, DRAG_TYPE, dragging, dragMoves, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
 
 /** The row height of the style axis "density" (26, 32 or 40 px), read from the kit's variable. */
 function rowHeight(): number {
@@ -30,8 +30,9 @@ function dragOver(e: React.DragEvent, source: string | null, dir: string | null,
   if (dragging && dragging.source === source && dragging.locators.some((l) => dir === l || dir.startsWith(`${l}/`))) return false;
   e.preventDefault();
   e.stopPropagation();
-  e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
-  showDragLabel(`${label}: ${shortPath(dir, 34)}`, e.shiftKey, e.clientX, e.clientY);
+  const move = dragMoves(e);
+  e.dataTransfer.dropEffect = move ? "move" : "copy";
+  showDragLabel(`${label}: ${shortPath(dir, 34)}`, move, e.clientX, e.clientY);
   return true;
 }
 
@@ -41,7 +42,7 @@ function drop(e: React.DragEvent, source: string | null, dir: string | null) {
   uiStore.set((u) => ({ ...u, dragLabel: null }));
   if (!source || !dir || !dragging) return;
   if (dragging.source === source && dragging.locators.every((l) => deck.parentDir(l) === dir)) return; // already here
-  deck.transferTo(dragging, { source, locator: dir }, e.shiftKey);
+  deck.transferTo(dragging, { source, locator: dir }, dragMoves(e));
   setDragging(null);
 }
 
