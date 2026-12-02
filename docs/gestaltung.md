@@ -72,21 +72,38 @@ Regeln sind Anregungen, keine Übernahme: FileDeck ist ein Werkzeug für Dateien
 ## Aufbau des Fensters
 
 ```
-┌ Quellen ───────┬ Deck ─────────────────────────────────────┬ Transfers ┐
-│ LOKAL          │ ▸ home / projekte / filedeck    [≡][⫼]    │ 2 laufen  │
-│ ● Home         │ ───────────────────────────────────────── │ ───────── │
-│ ● Dokumente    │ Name                 Größe   Geändert     │ bild.raw  │
-│ SERVER         │ docs/                    —   heute 16:57  │ ▓▓▓░ 62 % │
-│ ● hetzner-box  │ ROADMAP.md           6 KB   heute 17:20   │ ssh → pd  │
-│ ○ build-01     │ …                                         │           │
-│ CLOUD          │                                           │           │
-│ ◐ Proton Drive │                                           │           │
+┌────────────────┬─ Deck ────────────────────────────────────┬ Transfers ┐
+│ ▣ FileDeck  ⚙  │ ▸ home / projekte / filedeck    [≡][⫼]    │ 2 laufen  │
+│ ───────────────│ ───────────────────────────────────────── │ ───────── │
+│ LOKAL  2       │ Name                 Größe   Geändert     │ bild.raw  │
+│ ● Home         │ docs/                    —   heute 16:57  │ ▓▓▓░ 62 % │
+│ ● Dokumente    │ ROADMAP.md           6 KB   heute 17:20   │ ssh → pd  │
+│ SERVER  2      │ …                                         │           │
+│ ▌● hetzner-box │                                           │           │
+│ ▌  u1@host:23  │                                           │           │
+│ ● build-01     │                                           │           │
+│   Nicht erreichb.                                          │           │
+│ CLOUD  2       │                                           │           │
+│ ● Proton Drive │                                           │           │
 │ + Anbinden     │                                           │           │
 └────────────────┴───────────────────────────────────────────┴───────────┘
 ```
 
-Die Quellenleiste hat Zwischenüberschriften in Kapitälchen statt Karten. Unten steht immer „+ Quelle anbinden“.
-Neu erkannte Quellen erscheinen mit grünem „neu“ und bleiben dort, bis man sie übernimmt oder ausblendet.
+**Kopfzeile der Quellenleiste (D34), wie in CodeDeck:** 44 px hoch, links das App-Symbol und der Name, rechts das
+Zahnrad (Einstellungen). In der schmalen Leiste bleibt das Symbol, das Zahnrad steht dann unten.
+
+Die Quellenleiste hat Zwischenüberschriften in Kapitälchen statt Karten, dahinter die Zahl der Quellen. Unten
+steht immer „+ Quelle anbinden“. Neu erkannte Quellen erscheinen mit grünem „neu“ und bleiben dort, bis man sie
+übernimmt oder ausblendet.
+
+**Zweite Zeile einer Quelle (D34):** Bei Servern `benutzer@host:port` (Port nur, wenn er nicht 22 ist), bei
+rclone der Dienst („Google Drive“). Stimmt etwas nicht, steht dort stattdessen der Zustand in seiner Farbe:
+„Anmeldung nötig“ (Warnung), „Nicht erreichbar“ (Fehler), „Verbinde …“ (läuft). Lokale Quellen und Proton Drive
+haben keine zweite Zeile.
+
+**Welche Quelle ist offen (D34):** Die Quelle im aktiven Pane trägt einen Balken in der Akzentfarbe und einen
+getönten Grund, die im anderen Pane einen leisen Balken. Der Akzent heißt „hier bin ich“; „läuft“ bleibt `info`
+(Regel 2).
 
 **Deck-Leiste (D25):** eine schmale senkrechte Leiste im Ton der Quellenleiste, bei einem Pane rechts davon, bei
 zweien dazwischen. Sie trägt, was beide Panes betrifft: oben auf Höhe der Pfadleiste ein/zwei Panes (F3),

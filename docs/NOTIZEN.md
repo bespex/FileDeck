@@ -70,3 +70,4 @@ Erkenntnisse beim Bauen, neueste oben. Eine Zeile je Eintrag.
 - Echter Test gegen einen eigenen Host über ssh-config und Agent: verbunden in 0,3 s, ohne Rückfrage (`examples/list_host.rs`).
 - Umbenennung (D31): Beim Ersetzen von „quai“ zuerst die Testumgebung (`tools/sftp-test*`, `tests/sftp.rs`: Benutzer `fdtest`, Container `filedeck-*`) umstellen, sonst wird der Testbenutzer `quai` zu `sources`; danach `./tools/sftp-test.sh` laufen lassen, die Docker-Tests sind die einzigen, die das bemerken.
 - Warten (D32): Der abgedunkelte Container verdeckte auch den Hinweis zum langsamen Laden; abgeblendet werden jetzt nur die Zeilen. Der Download für „Öffnen mit“ meldet nach jedem Block, das Fenster bekommt höchstens alle 120 ms einen Stand.
+- Quellenleiste (D34): Die Kopfzeile ist 44 px hoch und liegt damit etwa auf der Höhe der Pfadleiste (40 px plus Rand des Panes); bei der Stilachse „lines“ ohne Abstand stimmt es genau, bei „surfaces“ sind es wenige Pixel Unterschied.

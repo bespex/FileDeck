@@ -282,6 +282,8 @@ export const de: Record<string, string> = {
   Copy: "Kopieren",
   "start folder": "Startordner",
   "Downloading to open …": "Wird zum Öffnen geladen …",
+  "Sign-in needed": "Anmeldung nötig",
+  "Not reachable": "Nicht erreichbar",
   "Downloading {name} …": "Lade {name} herunter …",
   "Opening {name} …": "Öffne {name} …",
   "{done} of {total}": "{done} von {total}",

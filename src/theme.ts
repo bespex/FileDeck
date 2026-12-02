@@ -3,11 +3,12 @@
 // next start is right from the first picture (public/theme-early.js).
 
 import { useEffect, useState } from "react";
-import { apply, normalize, type Appearance, type Axis } from "@bespex/themes";
+import { apply, normalize, resolveStyle, type Appearance, type Axis } from "@bespex/themes";
 import { setSetting, settings } from "./backend";
 
-/** The default: follow the system's light or dark, calm style (docs/einrichtung.md, "Aussehen"). */
-export const DEFAULT_APPEARANCE: Appearance = normalize({ theme: "auto", style: "calm" });
+/** The default (D33): Graphite, the calm style with rich effects. "auto" would show the beige Paper on a
+ *  light system. public/theme-early.js repeats this for the very first start, before anything is stored. */
+export const DEFAULT_APPEARANCE: Appearance = normalize({ theme: "graphite", style: { ...resolveStyle("calm"), effects: "rich" } });
 
 /** The style axes that change something in FileDeck; the picker offers only these. */
 export const AXES_USED: Axis[] = ["shape", "structure", "density", "chrome", "effects"];

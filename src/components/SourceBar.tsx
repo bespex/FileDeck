@@ -3,7 +3,7 @@ import { Cloud, Eye, EyeOff, HardDrive, Plus, Server, Settings as Gear } from "l
 import * as be from "../backend";
 import type { SourceInfo } from "../backend";
 import { t } from "../i18n";
-import { openSource, transferTo, paste, clipboard } from "../state/deck";
+import { clipboard, deckStore, openSource, paste, transferTo } from "../state/deck";
 import { dotOf, dropFolderOf, setShowHidden, sourcesStore, type Dot as DotKind } from "../state/sources";
 import { useStore } from "../state/store";
 import { DRAG_TYPE, dragging, dragSeq, SEPARATOR, setDragging, showDragLabel, uiStore, type MenuEntry } from "../state/ui";
@@ -80,12 +80,31 @@ function menuFor(s: SourceInfo, e: React.MouseEvent) {
 }
 
 /**
+ * The second line of a source (D34): what is wrong, else where it is. Local sources and Proton Drive
+ * have none: their name says it all, and a calm row is the normal state.
+ */
+function detailOf(s: SourceInfo, kind: DotKind): { text: string; tone: string } | null {
+  if (kind === "needs") return { text: t("Sign-in needed"), tone: "text-warn" };
+  if (kind === "error") return { text: t("Not reachable"), tone: "text-danger" };
+  if (kind === "busy") return { text: t("Connecting …"), tone: "text-info" };
+  const o = s.origin;
+  if (o.type === "sshHost" || o.type === "ownServer") {
+    const host = o.hostname ?? (o.type === "sshHost" ? o.alias : "");
+    if (!host) return null;
+    return { text: `${o.user ? `${o.user}@` : ""}${host}${o.port && o.port !== 22 ? `:${o.port}` : ""}`, tone: "text-ink-3" };
+  }
+  if (o.type === "rclone") return { text: rcloneKind(o.kind), tone: "text-ink-3" };
+  return null;
+}
+
+/**
  * One source. A drop on it goes into its last opened folder (D4); resting on it for 0.7 s opens a
  * small menu of its start and recent folders.
  */
-function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
+function SourceRow({ s, compact, mark }: { s: SourceInfo; compact: boolean; mark: "active" | "other" | null }) {
   const state = useStore(sourcesStore);
   const kind = dotOf(s, state);
+  const detail = detailOf(s, kind);
   const [over, setOver] = useState(false);
   const [menu, setMenu] = useState<string[] | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -147,14 +166,19 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
           const move = e.shiftKey;
           void dropFolderOf(s.id).then((dir) => dropInto(what, dir, move));
         }}
-        className={`group flex w-full items-center gap-2 rounded-sx-m py-1.5 text-left text-sm outline-none focus-visible:bg-hover ${compact ? "justify-center px-0" : "px-3"} ${over ? "bg-accent-soft ring-1 ring-accent" : "hover:bg-hover"} ${s.hidden ? "opacity-60" : ""}`}
+        aria-current={mark === "active" || undefined}
+        className={`group relative flex w-full items-center gap-2 rounded-sx-m py-1.5 text-left text-sm outline-none focus-visible:bg-hover ${compact ? "justify-center px-0" : "px-3"} ${over ? "bg-accent-soft ring-1 ring-accent" : mark === "active" ? "bg-accent-soft" : mark === "other" ? "bg-hover" : "hover:bg-hover"} ${s.hidden ? "opacity-60" : ""}`}
       >
+        {/* Which source the panes show: a bar in the accent colour for the active pane, a quiet one for the other */}
+        {mark && <span aria-hidden className={`absolute inset-y-1 left-0 w-0.5 rounded-full ${mark === "active" ? "bg-accent" : "bg-line-strong"}`} />}
         <Dot kind={kind} title={dotTitle(kind)} />
         {!compact && (
           <>
-            <span className={`min-w-0 flex-1 truncate ${s.origin.type === "gone" ? "text-ink-3 line-through" : ""}`}>{s.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className={`block truncate ${mark === "active" ? "font-medium" : ""} ${s.origin.type === "gone" ? "text-ink-3 line-through" : ""}`}>{s.name}</span>
+              {detail && <span className={`block truncate text-[11px] leading-tight ${detail.tone}`}>{detail.text}</span>}
+            </span>
             {s.new && <span className="text-[11px] font-medium text-ok">{t("new")}</span>}
-            {!s.new && s.origin.type === "rclone" && <span className="text-[11px] text-ink-3">{rcloneKind(s.origin.kind)}</span>}
             {s.origin.type === "gone" && <span className="text-[11px] text-danger">{t("gone")}</span>}
           </>
         )}
@@ -192,6 +216,9 @@ function SourceRow({ s, compact }: { s: SourceInfo; compact: boolean }) {
 export function SourceBar({ onSettings, compact }: { onSettings: () => void; compact: boolean }) {
   const state = useStore(sourcesStore);
   const hiddenCount = state.list.filter((s) => s.hidden).length;
+  const deck = useStore(deckStore);
+  const markOf = (id: string): "active" | "other" | null =>
+    deck.panes[deck.active].source === id ? "active" : deck.dual && deck.panes[deck.active === 0 ? 1 : 0].source === id ? "other" : null;
   return (
     <nav
       aria-label={t("Sources")}
@@ -205,6 +232,18 @@ export function SourceBar({ onSettings, compact }: { onSettings: () => void; com
         e.preventDefault();
       }}
     >
+      {/* The head, as in CodeDeck (D34): who is here, and the way to the settings */}
+      <header className={`flex h-11 shrink-0 items-center gap-2 border-b border-line ${compact ? "justify-center" : "px-3"}`}>
+        <img src="/filedeck.svg" alt="" width={22} height={22} className="shrink-0 rounded-[5px]" title={compact ? "FileDeck" : undefined} />
+        {!compact && (
+          <>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">FileDeck</span>
+            <button type="button" onClick={onSettings} title={t("Settings")} aria-label={t("Settings")} className="rounded-sx-m p-1.5 text-ink-2 hover:bg-hover hover:text-ink">
+              <Gear size={16} aria-hidden />
+            </button>
+          </>
+        )}
+      </header>
       <div className="flex-1 overflow-y-auto pb-2">
         {GROUPS.map(({ group, icon: Icon, label }) => {
           const all = state.list.filter((s) => s.group === group);
@@ -220,11 +259,12 @@ export function SourceBar({ onSettings, compact }: { onSettings: () => void; com
                 <h2 className="flex items-center gap-2 px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">
                   <Icon size={13} strokeWidth={2} aria-hidden />
                   {label()}
+                  <span className="rounded-full bg-hover px-1.5 text-[10px] leading-4 font-medium tracking-normal text-ink-3">{shown.length}</span>
                 </h2>
               )}
               <ul className="px-1">
                 {shown.map((s) => (
-                  <SourceRow key={s.id} s={s} compact={compact} />
+                  <SourceRow key={s.id} s={s} compact={compact} mark={markOf(s.id)} />
                 ))}
               </ul>
             </section>
@@ -254,9 +294,11 @@ export function SourceBar({ onSettings, compact }: { onSettings: () => void; com
           <Plus size={15} aria-hidden />
           {!compact && t("Connect source")}
         </button>
-        <button type="button" onClick={onSettings} title={t("Settings")} aria-label={t("Settings")} className="rounded-sx-m p-1.5 text-ink-2 hover:bg-hover hover:text-ink">
-          <Gear size={16} aria-hidden />
-        </button>
+        {compact && (
+          <button type="button" onClick={onSettings} title={t("Settings")} aria-label={t("Settings")} className="rounded-sx-m p-1.5 text-ink-2 hover:bg-hover hover:text-ink">
+            <Gear size={16} aria-hidden />
+          </button>
+        )}
       </div>
     </nav>
   );

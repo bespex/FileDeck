@@ -40,7 +40,7 @@ Befehl und „Erneut prüfen“.
 | **Lokal** | gefundene Orte mit Häkchen. Home ist immer dabei. |
 | **Server** | „6 Hosts in ~/.ssh/config gefunden“, Liste mit Häkchen (vorgewählt: alle). Je Host ein Satz zum Schlüssel („Agent hat passenden Schlüssel“, „IdentityFile fehlt“). Knopf „Erreichbarkeit testen“. Hinweis, wenn kein ssh-agent läuft, samt Befehl. |
 | **Cloud** | Proton Drive: Status und genau ein nächster Schritt: CLI-Pfad wählen, anmelden (startet `auth login`, der Browser öffnet sich) oder bereit. Nach dem Login prüft FileDeck von selbst nach. |
-| **Aussehen** | `<sx-appearance>` mit Farbthema und Stil, Vorgabe `auto` und `calm`. |
+| **Aussehen** | `<sx-appearance>` mit Farbthema und Stil, Vorgabe Graphit mit Stil „Ruhig“ und Effekten „Reich“ (D33). |
 
 Am Ende steht „Quellen übernehmen“. Danach ist das Fenster über *Einstellungen → Einrichtung* wieder
 erreichbar. Ein Tutorial ist für v0.1 nicht vorgesehen; stattdessen steht in leeren Zuständen jeweils ein
