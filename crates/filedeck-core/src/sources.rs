@@ -3,7 +3,7 @@
 //! anew when a watched file changes (~/.ssh/config with its includes, user-dirs.dirs, GTK bookmarks,
 //! sources.toml) or a drive comes or goes, and tells its subscribers.
 
-use crate::config::{Override, OwnServer, Seen, SourcesFile};
+use crate::config::{Override, OwnServer, Seen, SourcesFile, Target};
 use crate::discovery::local::{self, Place, PlaceKind};
 use crate::discovery::reach::{self, Probe, Reach};
 use crate::discovery::ssh_config::{self, SshConfig};
@@ -80,6 +80,8 @@ pub struct Registry {
     paths: Paths,
     inner: Mutex<Inner>,
     tx: watch::Sender<Vec<SourceInfo>>,
+    /// The targets (D48), told apart from the sources: a new target changes no source.
+    targets: watch::Sender<Vec<Target>>,
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
 }
 
@@ -121,7 +123,9 @@ fn place_id(p: &Place) -> String {
 impl Registry {
     pub fn new(paths: Paths) -> Arc<Self> {
         let inner = Self::read(&paths);
-        let registry = Arc::new(Self { paths, inner: Mutex::new(inner), tx: watch::Sender::new(Vec::new()), watcher: Mutex::new(None) });
+        let targets = watch::Sender::new(inner.file.target.clone());
+        let registry =
+            Arc::new(Self { paths, inner: Mutex::new(inner), tx: watch::Sender::new(Vec::new()), targets, watcher: Mutex::new(None) });
         let list = registry.build();
         registry.tx.send_replace(list);
         registry
@@ -242,6 +246,7 @@ impl Registry {
     /// Reads everything again; tells subscribers if the list changed.
     pub fn rescan(&self) -> bool {
         let fresh = Self::read(&self.paths);
+        self.targets.send_if_modified(|t| std::mem::replace(t, fresh.file.target.clone()) != fresh.file.target);
         *self.lock() = fresh;
         let list = self.build();
         let changed = *self.tx.borrow() != list;
@@ -273,6 +278,8 @@ impl Registry {
             edit(&mut inner.file);
             inner.file.source.retain(|_, o| !o.is_empty());
             inner.file.save(&self.paths.sources_file())?;
+            let targets = inner.file.target.clone();
+            self.targets.send_if_modified(|t| std::mem::replace(t, targets.clone()) != targets);
         }
         let list = self.build();
         self.tx.send_replace(list);
@@ -309,6 +316,22 @@ impl Registry {
         })
     }
 
+    pub fn targets(&self) -> Vec<Target> {
+        self.targets.borrow().clone()
+    }
+
+    pub fn subscribe_targets(&self) -> watch::Receiver<Vec<Target>> {
+        self.targets.subscribe()
+    }
+
+    /// The whole list at once: the interface adds, renames, sorts and removes, the order is the user's.
+    /// The same folder twice is kept once.
+    pub fn set_targets(&self, targets: Vec<Target>) -> Result<()> {
+        let mut seen = std::collections::HashSet::new();
+        let targets: Vec<Target> = targets.into_iter().filter(|t| seen.insert((t.source.clone(), t.path.clone()))).collect();
+        self.change(|f| f.target = targets)
+    }
+
     pub fn set_order(&self, order: &[SourceId]) -> Result<()> {
         self.change(|f| f.order = order.iter().map(|i| i.0.clone()).collect())
     }
@@ -343,6 +366,8 @@ impl Registry {
                 self.change(|f| {
                     f.own.remove(&id.0);
                     f.source.remove(&id.0);
+                    // Its targets would point nowhere
+                    f.target.retain(|t| t.source != id.0);
                     f.order.retain(|o| *o != id.0);
                 })?;
                 {
@@ -527,7 +552,18 @@ mod tests {
         assert!(!by(&own.0).shell && !by(&own.0).new);
         assert!(r.target(&SourceId::new("ssh:box")).await.unwrap().1.shell_allowed);
 
+        // Targets (D48): the same folder once, and gone with their source
+        let inbox = Target { source: "ssh:box".into(), path: "/srv/inbox".into(), name: None, hidden: false };
+        let home = Target { source: "local:home".into(), path: "/tmp".into(), name: Some("Ablage".into()), hidden: true };
+        let mut seen = r.subscribe_targets();
+        r.set_targets(vec![inbox.clone(), home.clone(), inbox.clone()]).unwrap();
+        assert!(seen.has_changed().unwrap());
+        assert_eq!(*seen.borrow_and_update(), vec![inbox.clone(), home.clone()]);
+        r.rescan();
+        assert!(!seen.has_changed().unwrap(), "reading the same file again tells nobody");
+
         r.remove(&SourceId::new("ssh:box")).unwrap();
+        assert_eq!(r.targets(), vec![home]);
         r.remove(&own).unwrap();
         assert!(r.remove(&SourceId::new("ssh:neu")).is_err(), "discovered: hide only");
         let left: Vec<String> = r.list().iter().map(|s| s.id.0.clone()).collect();

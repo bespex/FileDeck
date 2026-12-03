@@ -22,7 +22,9 @@ verschiedenen Clients wechseln zu müssen.
   gilt klare Fachsprache.
 - **Reduktion auf das Wesentliche:** FileDeck ersetzt nicht den System-Dateimanager, sondern löst das
   gezielte Verwalten, Verschieben und Abgleichen zwischen lokalem System, eigenen Servern und
-  Cloud-Backends.
+  Cloud-Backends. Was man dabei ständig braucht, kann es selbst, damit man nicht für jede Kleinigkeit
+  in einen anderen Dateimanager wechseln muss: Ziehen und Zwischenablage mit anderen Programmen,
+  Navigation wie gewohnt, Packen und Entpacken (D43).
 
 ## 3. Funktionaler Umfang (MVP v0.1)
 

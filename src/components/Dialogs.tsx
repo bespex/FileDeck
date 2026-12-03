@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Flag } from "lucide-react";
 import { dirStats, sourceRoot, type AskRequest, type CoreError, type DirStats } from "../backend";
 import { formatDate, formatSize, shortPath } from "../format";
 import { lang, plural, t, T } from "../i18n";
@@ -6,6 +7,7 @@ import { asksStore, reply } from "../state/asks";
 import * as deck from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
 import { useStore } from "../state/store";
+import { targetName, targetsStore, targetUsable } from "../state/targets";
 import { uiStore } from "../state/ui";
 import { hintText, sourceCaps } from "./Pane";
 import * as be from "../backend";
@@ -275,7 +277,7 @@ export function LockedPaneDialog() {
           onClick={() => {
             close();
             deck.toggleLock(c.side);
-            void deck.openSource(c.side, c.source, true);
+            void deck.openSource(c.side, c.source, true, c.at);
           }}
         >
           {t("Unlock and open here")}
@@ -287,7 +289,7 @@ export function LockedPaneDialog() {
             className={primary}
             onClick={() => {
               close();
-              void deck.openSource(there, c.source);
+              void deck.openSource(there, c.source, false, c.at);
             }}
           >
             {there === 1 ? t("Open on the right") : t("Open on the left")}
@@ -433,20 +435,26 @@ export function TransferConfirm() {
   );
 }
 
-/** "Copy to … / Move to …": every source with its start and recent folders (D14, like D4). */
+/**
+ * "Copy to … / Move to …": the targets first (D48, digits 1–9 pick them), then every source with its
+ * start and recent folders (D14, like D4).
+ */
 export function TargetPicker() {
   const { picker: c } = useStore(uiStore);
   const sources = useStore(sourcesStore);
+  const marked = useStore(targetsStore);
   const [index, setIndex] = useState(0);
   const options = useMemo(() => {
-    const out: { source: string; name: string; dir: string | null }[] = [];
+    const out: { source: string; name: string; dir: string | null; target?: true }[] = [];
+    for (const x of marked.filter((x) => targetUsable(x) && !x.hidden)) out.push({ source: x.source, name: targetName(x), dir: x.path, target: true });
     for (const s of sources.list.filter((s) => !s.hidden && s.origin.type !== "gone")) {
       const recent = sources.recent[s.id] ?? [];
       if (recent.length === 0) out.push({ source: s.id, name: s.name, dir: null });
       for (const dir of recent) out.push({ source: s.id, name: s.name, dir });
     }
     return out;
-  }, [sources]);
+  }, [sources, marked]);
+  const numbered = options.filter((o) => o.target).length;
   if (!c) return null;
   const close = () => uiStore.set((u) => ({ ...u, picker: null }));
   const go = async (o: (typeof options)[number]) => {
@@ -467,6 +475,7 @@ export function TargetPicker() {
           if (e.key === "ArrowDown") setIndex((i) => Math.min(options.length - 1, i + 1));
           else if (e.key === "ArrowUp") setIndex((i) => Math.max(0, i - 1));
           else if (e.key === "Enter" && options[index]) void go(options[index]);
+          else if (/^[1-9]$/.test(e.key) && Number(e.key) <= numbered) void go(options[Number(e.key) - 1]);
           else return;
           e.preventDefault();
         }}
@@ -477,10 +486,19 @@ export function TargetPicker() {
             role="option"
             aria-selected={i === index}
             onClick={() => void go(o)}
-            className={`flex cursor-default gap-2 rounded-sx-s px-2 py-1.5 text-sm ${i === index ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-overlay-hover"}`}
+            className={`flex cursor-default items-center gap-2 rounded-sx-s px-2 py-1.5 text-sm ${i === index ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-overlay-hover"} ${o.target && !options[i + 1]?.target ? "mb-1" : ""}`}
           >
+            {numbered > 0 &&
+              (o.target ? (
+                <span className="flex w-8 shrink-0 items-center gap-1 text-accent-ink">
+                  <Flag size={12} aria-hidden />
+                  {i < 9 && <kbd className="font-sans text-[11px] text-ink-3">{i + 1}</kbd>}
+                </span>
+              ) : (
+                <span className="w-8 shrink-0" />
+              ))}
             <span className="shrink-0 font-medium">{o.name}</span>
-            <span className="truncate text-ink-3">{o.dir ? shortPath(o.dir, 46) : t("start folder")}</span>
+            <span className="truncate text-ink-3">{o.target ? `${sourceById(o.source)?.name ?? o.source}: ${shortPath(o.dir!, 40)}` : o.dir ? shortPath(o.dir, 46) : t("start folder")}</span>
           </li>
         ))}
       </ul>

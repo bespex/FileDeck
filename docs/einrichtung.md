@@ -139,7 +139,7 @@ bearbeiten und entfernen.
 | Datei | Inhalt |
 |---|---|
 | `~/.config/filedeck/config.toml` | Aussehen, Pfad zum Proton-CLI, Parallelität. Drag & Drop kopiert, mit Shift verschiebt es (fest, keine Einstellung) |
-| `~/.config/filedeck/sources.toml` | eigene Quellen, Reihenfolge und Ausblendungen der erkannten Quellen, Startpfade, „Shell-Befehle erlauben“ je Host (D7) |
+| `~/.config/filedeck/sources.toml` | eigene Quellen, Reihenfolge und Ausblendungen der erkannten Quellen, Startpfade, „Shell-Befehle erlauben“ je Host (D7), Ziele (`[[target]]`: Quelle, Pfad, Name; D48) |
 | `~/.local/state/filedeck/` | `ui.json` (Fensteraufteilung, Breiten), `seen.json` (gesehene Quellen, für „neu“), zuletzt geöffnete Pfade je Quelle, Protokoll |
 | `~/.cache/filedeck/bridge/` | temporäre Dateien der Remote-zu-Remote-Brücke (nach jedem Job und beim Start aufgeräumt; D9) |
 | `~/.cache/filedeck/open/` | Kopien entfernter Dateien, die mit der Standard-Anwendung geöffnet wurden (D16) |

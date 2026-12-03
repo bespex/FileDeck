@@ -6,7 +6,7 @@ Ziel: Ein Linux-Dateibrowser (Tauri 2, Rust, React, be spex kit), der lokale Pfa
 Proton Drive in einer 3-Zonen-Oberfläche vereint, sich weitgehend selbst einrichtet und Transfers
 zwischen allen Quellen verlässlich ausführt.
 Umfang: `docs/briefing.md` · Architektur: `docs/architektur.md` · Gestaltung: `docs/gestaltung.md` · Einrichtung: `docs/einrichtung.md` · Entscheidungen: `docs/ENTSCHEIDUNGEN.md` · Modellwahl: `docs/modellwahl.md`
-Stand: 2026-12-02
+Stand: 2026-12-03
 
 ## M1: Gerüst, Datenmodell, lokaler Provider, Gestaltungsbasis
 Status: erledigt
@@ -48,6 +48,11 @@ Voraussetzung: M6
 - [x] Ansicht merken: Anzahl Panes, Quellen und Ordner beim nächsten Start
 - [x] Ansicht sperren je Pane (Schalter in der Pane-Leiste): Wechsel der Quelle fragt nach
 - [~] Im Dateimanager öffnen und Terminal hier (lokal; SSH mit tmux-Sitzung je Quelle, falls vorhanden; Terminal `$TERMINAL`, dann `x-terminal-emulator`, in den Einstellungen änderbar; über `Capabilities`, nicht für Proton) (in Arbeit: in der echten App ausprobieren)
+- [~] Rückmeldung bei langsamen Remote-Ordnern (D47): alte Liste weicht nach 150 ms der Ladezeile, neuer/umbenannter Name sofort mit Kreisel (in Arbeit: in der echten App an einem Server prüfen)
+- [~] Schnelleinstellungen je Pane mit Schalter „Belegung“ (Balken hinter dem Namen), Größenspalte mit bündigen, abgestuften Einheiten (D46) (in Arbeit: in der echten App ansehen)
+- [x] Schloss links vor dem Namen der Quelle
+- [x] Ordner per Tastatur betreten (Enter/F3, Pfad mit Strg+L): danach ist der oberste Eintrag ausgewählt; in der Vorschau geprüft
+- [x] Transfer-Leiste beim Start eingeklappt, jede Nachricht klappt sie auf (D44); in der Vorschau geprüft
 - [x] Ordnerstatistik in eigenem Fenster: Einträge direkt, Dateien rekursiv, Tiefe, Belegung, Symlinks nach außen (aufklappbar)
 
 Prüfung: Der Nutzer arbeitet mit FileDeck an seinen echten Quellen und hat keinen offenen Punkt mehr für v0.1.
@@ -123,7 +128,51 @@ Voraussetzung: M7c
 
 Prüfung: Testprotokoll der Szenarien ohne offenen Hänger; installierbares Paket.
 
+## M9: Ziehen und Zwischenablage mit anderen Programmen
+Status: in Arbeit
+Ziel: Dateien lassen sich zwischen Nemo (oder einem anderen Programm) und FileDeck ziehen und über Strg+C/Strg+V austauschen (D43, D45).
+Voraussetzung: M6b
+
+- [x] Prüfen: Tauri (wry 0.58) nimmt nur Ablagen mit `text/uri-list` und dann der Seite weg; eigene Ablagen laufen deshalb über eine vorgemerkte Ablage (`armDrop`), die Seite und Tauri gleich ausführen
+- [x] Hineinziehen: Ablage aus anderen Programmen auf ein Pane, einen Ordner darin oder eine Quelle (D4) wird ein Job aus `local:system`, mit derselben Marke; Shift verschiebt; in der Vorschau geprüft
+- [x] Hinausziehen nur bei lokalen Quellen (D45): `text/uri-list` im `dataTransfer` von WebKitGTK
+- [x] Zwischenablage des Systems über GTK (`clipboard.rs`): Strg+C/Strg+X schreibt `x-special/gnome-copied-files`, `text/uri-list` und Text; Strg+V nimmt FileDecks Kopie, solange ihr Stempel in der Zwischenablage steht, sonst Dateien, die ein anderes Programm kopiert oder ausgeschnitten hat; in der Vorschau geprüft
+- [~] In der echten App mit Nemo prüfen (in Arbeit: Ziehen in beide Richtungen und Strg+C/V vom Nutzer bestätigt; offen: Fehlermeldung beim Ziehen zwischen zwei Panes lokal → SFTP klären)
+
+Prüfung: Eine Datei aus Nemo auf ein SFTP-Pane gezogen landet dort; eine lokale Datei aus FileDeck in Nemo gezogen wird kopiert; in Nemo kopiert, in FileDeck eingefügt geht ebenso wie umgekehrt.
+
+## M10: Navigation wie gewohnt
+Status: offen
+Ziel: Jedes Pane hat einen Verlauf und lässt sich wie in Nemo bedienen, ohne Reiter (D43).
+Voraussetzung: M6b
+
+- [ ] Verlauf je Pane: zurück/vor mit Alt+←/→ und den Maustasten 4/5, Knöpfe in der Pfadleiste; Wechsel der Quelle gehört zum Verlauf
+- [ ] Alt+↑ und Rücktaste: eine Ebene höher, der verlassene Ordner bleibt markiert
+- [ ] Tippen springt zum ersten passenden Namen (Zeichen sammeln, kurze Pause setzt zurück)
+- [ ] Filter im Ordner (Strg+F): Feld am Fuß des Panes, Esc hebt auf
+- [ ] Tastenzeile und `docs/gestaltung.md` „Tastatur“ nachziehen
+
+Prüfung: In der echten App ohne Maus durch Ordner und zurück, mit Filter und Tippen zum Namen.
+
+## M11: Packen und Entpacken
+Status: offen
+Ziel: Ausgewählte Einträge lassen sich als ZIP oder tar.gz packen und solche Archive entpacken, ohne die App zu wechseln (D43).
+Voraussetzung: M9
+
+- [ ] Entscheiden: Rust-Crates (`zip`, `tar` + `flate2`) im Kern oder Programme des Systems; entfernte Quellen über die Brücke (herunterladen, packen, hochladen) oder auf dem Server mit erlaubter Shell (D7)
+- [ ] Packen und Entpacken als Job der Transfer-Engine (Fortschritt, Abbruch, Konfliktfrage), keine halben Archive bei Abbruch
+- [ ] Kontextmenü: „Packen …“ (Name, Format) und „Hier entpacken“ / „Entpacken nach …“
+- [ ] Tests für beide Formate, auch Pfade mit `..` im Archiv (nicht außerhalb des Ziels entpacken)
+
+Prüfung: Ein Ordner wird lokal und auf einem SFTP-Server als ZIP und als tar.gz gepackt und wieder entpackt, inhaltsgleich.
+
+## M12: Ziele
+Status: erledigt
+Ergebnis: Ordner auf beliebigen Quellen lassen sich als Ziel merken (Flagge, Gruppe oben in der Quellenleiste, Untermenüs „Kopieren/Verschieben nach“, Ziffern im Dialog), ausblenden und ohne offenes Pane beliefern (D48, D49).
+
 ## Später
+- Suche über Ordner hinweg (nach Namen; lokal direkt, SFTP mit `find` bei erlaubter Shell).
+- Mehrfach-Umbenennen und weitere Bequemlichkeiten (Rückgängig, Duplizieren, Vorlagen; Auswahl offen).
 - Persistente Transfer-Warteschlange über Neustarts hinweg.
 - Vergleichsansicht zweier Verzeichnisse über die reine Dual-Pane-Ansicht hinaus.
 - Tutorial auf der echten Oberfläche (wie CodeDeck KONZEPT 4.8).

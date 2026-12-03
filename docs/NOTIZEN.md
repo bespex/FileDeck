@@ -2,6 +2,13 @@
 
 Erkenntnisse beim Bauen, neueste oben. Eine Zeile je Eintrag.
 
+## 2026-12-03
+
+- Transfer-Leiste (D44): offen/zu wird nicht mehr aus ui.json übernommen, nur die Breite; „Nachricht“ ist ein neuer Job oder ein neuer `state.state`, nicht jeder `job_updated` (der kommt auch für Fortschritt). Ablage aus Nemo (M9): wry 0.58 meldet unter Linux nur GTK-Ablagen mit `text/uri-list` (info 2) an Tauri und lässt sonst WebKit ablegen; `dragDropEnabled: true` sollte das Ziehen innerhalb von FileDeck also nicht stören (noch prüfen).
+- M9: Tauris Drop-Handler gibt `true` zurück; wry ruft dann `drop_finish` und WebKit sieht kein `drop`. Da eigene lokale Einträge `text/uri-list` mitnehmen (für Nemo), kommt auch ihr Ablegen nur über Tauri, und `dragend` kann vor Tauris Ereignis feuern: die vorgemerkte Ablage merkt sich deshalb, was gezogen wurde. Die Ablagezonen müssen auch fremde Ziehvorgänge (`Files`) im `dragover` annehmen, sonst bricht GTK das Ablegen ab, bevor Tauri es sieht. WebKit verbirgt Dateipfade in `getData` absichtlich, darum der Weg über Tauri. Zwischenablage: WebKit schreibt nur Text, Dateien über `gtk::Clipboard` im Haupt-Thread (`run_on_main_thread` + oneshot mit 3 s Zeitlimit).
+- D47: Ein umbenannter oder neuer Eintrag kommt sofort in `entries` (`makeFolder` liefert den `FileEntry`, beim Umbenennen wird der alte umgeschrieben); das spätere `dir_changed` bestätigt ihn nur. Das Feld darf beim Warten nicht auf `blur` schließen, sonst bricht es die Rückmeldung ab. Die Vorschau lässt entfernte Quellen beim Anlegen und Umbenennen 0,9 s warten (`mockLatency`), damit man das sieht.
+- Ziele (D48): Der Transfer zu einer Quelle ohne offenes Pane lief schon (Ablegen auf die Quellenleiste); neu sind nur Speicherung, Menüs und Gruppe. Ziele haben einen eigenen `watch`-Kanal neben der Quellenliste, damit ein neues Ziel nicht als geänderte Quelle gilt. Symbole oder Haken in einem Menü rücken alle Einträge ein: im großen Kontextmenü deshalb Texte statt Schalter.
+
 ## 2026-12-01 (M6c)
 
 - Wettlauf bei kleinen Uploads: rclone ist fertig, bevor `job/stop` ankommt. Ein abgebrochener Upload löscht deshalb die neue Zieldatei wieder (nicht beim Überschreiben).

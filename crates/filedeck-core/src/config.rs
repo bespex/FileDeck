@@ -1,6 +1,6 @@
 //! What FileDeck keeps about sources (docs/einrichtung.md, section 4). `sources.toml` holds only what
 //! the user changed: names, hidden, start folders, order, "Allow shell commands" (D7), and the servers
-//! made in FileDeck. Discovered hosts are read anew on every start; ~/.ssh/config stays the one truth
+//! made in FileDeck, and the targets (folders things are often copied or moved to, D48, hideable D49). Discovered hosts are read anew on every start; ~/.ssh/config stays the one truth
 //! for their data (D6). `seen.json` in the state folder remembers which sources the user has seen, so
 //! new ones get their mark "new".
 
@@ -67,6 +67,23 @@ pub struct SourcesFile {
     pub source: BTreeMap<String, Override>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub own: BTreeMap<String, OwnServer>,
+    /// Targets in the user's order (D48). Last: TOML puts arrays of tables after the plain keys.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub target: Vec<Target>,
+}
+
+/// A folder on a source that is often the target of a copy or move, like a document inbox (D48).
+/// It only points at the source: how to reach it stays with the source.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Target {
+    pub source: String,
+    pub path: String,
+    /// The user's name for it; without one the folder's name shows.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub name: Option<String>,
+    /// Out of the source bar and the menus, until "Show hidden" (like a hidden source).
+    #[serde(skip_serializing_if = "is_false", default)]
+    pub hidden: bool,
 }
 
 /// Writes `text` beside `path` and moves it into place: a crash never leaves half a file.
@@ -148,9 +165,13 @@ mod tests {
                 proxy_jump: None,
             },
         );
+        f.target.push(Target { source: "ssh:box".into(), path: "/srv/inbox".into(), name: Some("Inbox".into()), hidden: true });
+        f.target.push(Target { source: "local:home".into(), path: "/home/kai/Scans".into(), name: None, hidden: false });
         f.save(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains("hidden") && !text.contains("identity_file"), "{text}");
+        // Only what was set: one hidden target, no hidden source, no empty identity file
+        assert_eq!(text.matches("hidden").count(), 1, "{text}");
+        assert!(!text.contains("identity_file"), "{text}");
         assert_eq!(SourcesFile::load(&path).unwrap(), f);
         std::fs::write(&path, "order = [").unwrap();
         assert!(SourcesFile::load(&path).is_err(), "a broken file is not taken as empty");

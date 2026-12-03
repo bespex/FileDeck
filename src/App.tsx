@@ -13,9 +13,11 @@ import { LIMITS, clamp, useLayout } from "./layout";
 import { startAsks } from "./state/asks";
 import { deckStore, startDeck } from "./state/deck";
 import { startSources } from "./state/sources";
+import { startTargets } from "./state/targets";
 import { useStore } from "./state/store";
-import { startTransfers, submitted } from "./state/transfers";
-import { setDragging, uiStore } from "./state/ui";
+import { changed, startTransfers } from "./state/transfers";
+import { onFileDrop } from "./backend";
+import { carriesFiles, disarmDrop, DRAG_TYPE, dragging, endDrag, isOutside, runArmedDrop, setDragging, SOURCE_DRAG_TYPE, SYSTEM_SOURCE } from "./state/ui";
 
 function useWidth() {
   const [w, setW] = useState(window.innerWidth);
@@ -38,25 +40,48 @@ export default function App() {
   const [overlay, setOverlay] = useState<null | "sources" | "transfers">(null);
   const { dual } = useStore(deckStore);
   const width = useWidth();
-  const jobsStarted = useStore(submitted);
+  const news = useStore(changed);
 
   useEffect(() => {
     void startSources();
+    void startTargets();
     startDeck();
     startTransfers();
     startAsks();
     window.addEventListener("keydown", onKey);
-    // However a drag ends (dropped, cancelled, outside the window): the label beside the pointer goes
-    const endDrag = () => {
-      setDragging(null);
-      uiStore.set((u) => (u.dragLabel ? { ...u, dragLabel: null } : u));
+    // Files from another program (M9) count as dragged from the moment they enter, so the drop zones
+    // take them like FileDeck's own entries; their paths come with the drop
+    const enter = (e: DragEvent) => {
+      const types = Array.from(e.dataTransfer?.types ?? []);
+      if (!dragging && carriesFiles(e.dataTransfer) && !types.includes(DRAG_TYPE) && !types.includes(SOURCE_DRAG_TYPE))
+        setDragging({ source: SYSTEM_SOURCE, locators: [] });
     };
+    // Each dragover starts without a promise; the drop zone under the pointer makes one (capture runs first)
+    const over = () => disarmDrop();
+    // A drop beside every zone: nothing happens, and WebKit must not open the file in the window
+    const dropped = (e: DragEvent) => {
+      e.preventDefault();
+      runArmedDrop();
+    };
+    window.addEventListener("dragenter", enter, true);
+    window.addEventListener("dragover", over, true);
     window.addEventListener("dragend", endDrag);
-    window.addEventListener("drop", endDrag);
+    window.addEventListener("drop", dropped);
+    // Drops that carry file paths come through Tauri, not as the page's drop
+    const off = onFileDrop((e) => {
+      if (e.type === "drop") runArmedDrop(e.paths);
+      else {
+        disarmDrop();
+        if (isOutside(dragging)) endDrag();
+      }
+    });
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("dragenter", enter, true);
+      window.removeEventListener("dragover", over, true);
       window.removeEventListener("dragend", endDrag);
-      window.removeEventListener("drop", endDrag);
+      window.removeEventListener("drop", dropped);
+      void off.then((f) => f());
     };
   }, []);
 
@@ -68,10 +93,11 @@ export default function App() {
   const transfersOpen = layout.transfersOpen && !slimTransfers;
   const tabs = dual && width - sourcesWidth - (transfersOpen ? layout.transfers : LIMITS.transfersSlim) - LIMITS.deckBar < 2 * LIMITS.pane;
 
-  // A new job opens the bar, if there is room; else its badge tells (briefing B)
+  // News in the transfer bar opens it, if there is room; else its badge tells (D20, D43). Folded by the
+  // user, it stays folded until the next news.
   useEffect(() => {
-    if (jobsStarted > 0 && !layout.transfersOpen && !slimTransfers) change({ transfersOpen: true });
-  }, [jobsStarted]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (news > 0 && !layout.transfersOpen && !slimTransfers) change({ transfersOpen: true });
+  }, [news]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!overlay) return;

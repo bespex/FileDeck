@@ -34,12 +34,18 @@ pub struct Providers {
 /// The local folder of opened remote files, as a source for the upload back (D16).
 pub const OPENED: &str = "local:opened";
 
+/// Any local path, for files that come from another program (dropped or pasted, M9). Local locators
+/// are absolute paths, so one provider rooted at `/` reaches all of them; it is not in the source bar.
+pub const SYSTEM: &str = "local:system";
+
 impl Providers {
     /// `opened`: the folder of opened remote files, reachable as source `local:opened`.
     pub fn new(registry: Arc<Registry>, asker: Arc<dyn Asker>, secrets: Arc<SecretCache>, opened: std::path::PathBuf) -> Self {
         let mut open: HashMap<SourceId, Arc<dyn StorageProvider>> = HashMap::new();
         let id = SourceId::new(OPENED);
         open.insert(id.clone(), Arc::new(LocalProvider::new(id, opened)));
+        let id = SourceId::new(SYSTEM);
+        open.insert(id.clone(), Arc::new(LocalProvider::new(id, "/")));
         Self { registry, asker, secrets, open: tokio::sync::Mutex::new(open), rcd: std::sync::OnceLock::new() }
     }
 

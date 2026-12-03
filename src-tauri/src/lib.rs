@@ -2,11 +2,12 @@
 //! (docs/architektur.md, section 7).
 
 mod apps;
+mod clipboard;
 mod deck;
 mod settings;
 
 use filedeck_core::ask::{Answer, AskHub, Resolution};
-use filedeck_core::config::{Override, OwnServer};
+use filedeck_core::config::{Override, OwnServer, Target};
 use filedeck_core::discovery::ssh_config::{self, BlockPreview, HostBlock};
 use filedeck_core::discovery::ssh_input::{self, ParsedInput};
 use filedeck_core::open::Providers;
@@ -156,6 +157,17 @@ async fn set_source_override(app: State<'_, App>, id: SourceId, change: Map<Stri
 #[tauri::command]
 fn set_source_order(app: State<'_, App>, ids: Vec<SourceId>) -> Result<(), Error> {
     app.sources.set_order(&ids)
+}
+
+/// The targets (D48), in the user's order.
+#[tauri::command]
+fn targets(app: State<'_, App>) -> Vec<Target> {
+    app.sources.targets()
+}
+
+#[tauri::command]
+fn set_targets(app: State<'_, App>, targets: Vec<Target>) -> Result<(), Error> {
+    app.sources.set_targets(targets)
 }
 
 #[tauri::command]
@@ -399,6 +411,15 @@ pub fn run() {
                     let _ = emitter.emit("sources_changed", list);
                 }
             });
+            // Targets change by the window or by an edit of sources.toml
+            let mut targets = sources.subscribe_targets();
+            let emitter = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while targets.changed().await.is_ok() {
+                    let list = targets.borrow_and_update().clone();
+                    let _ = emitter.emit("targets_changed", list);
+                }
+            });
             let secrets = Arc::new(SecretCache::new());
             let providers = Arc::new(Providers::new(sources.clone(), asks.clone(), secrets.clone(), paths.open_dir()));
             let events = app.handle().clone();
@@ -442,6 +463,8 @@ pub fn run() {
             mark_seen,
             set_source_override,
             set_source_order,
+            targets,
+            set_targets,
             add_server,
             remove_source,
             check_reachability,
@@ -457,6 +480,8 @@ pub fn run() {
             proton_status,
             proton_login,
             proton_login_cancel,
+            clipboard::clipboard_set,
+            clipboard::clipboard_read,
             deck::source_capabilities,
             deck::connect_source,
             deck::source_root,

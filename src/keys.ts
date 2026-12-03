@@ -113,7 +113,7 @@ export function onKey(e: KeyboardEvent) {
         deck.moveCursor(side, list.length - 1, e.shiftKey);
         return true;
       case e.key === "Enter" || e.key === "F3":
-        if (list[p.cursor]) void deck.activate(side, list[p.cursor], "view");
+        if (list[p.cursor]) void deck.activate(side, list[p.cursor], "view", true);
         return true;
       case e.key === "F4":
         if (list[p.cursor]) void deck.activate(side, list[p.cursor], "edit");

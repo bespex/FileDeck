@@ -4,13 +4,14 @@ import App from "./App";
 import { lang, onLang } from "./i18n";
 import "./index.css";
 import "./theme";
-import { inTauri } from "./backend";
+import { inTauri, mockFileDrop, mockOtherCopy } from "./backend";
 import * as deckState from "./state/deck";
+import * as targetState from "./state/targets";
 import { transfersStore } from "./state/transfers";
 import { sourceDragStore, uiStore } from "./state/ui";
 
 // The preview only: the states readable from outside, for tools/shot.mjs `eval:`
-if (!inTauri) Object.assign(window, { fd: { deck: deckState, transfers: transfersStore, ui: uiStore, sourceDrag: sourceDragStore } });
+if (!inTauri) Object.assign(window, { fd: { deck: deckState, transfers: transfersStore, ui: uiStore, targets: targetState, sourceDrag: sourceDragStore, fileDrop: mockFileDrop, otherCopy: mockOtherCopy } });
 
 // The right mouse button belongs to FileDeck (context menus come with M6), not to the web view's menu
 // with Reload and Inspect. Text fields keep theirs; Shift + right click still opens it for developers.

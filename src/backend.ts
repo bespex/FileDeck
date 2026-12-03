@@ -32,6 +32,53 @@ async function listen<T>(event: string, handler: (payload: T) => void): Promise<
   return listen<T>(event, (e) => handler(e.payload));
 }
 
+/**
+ * Files from another program (M9): Tauri takes a drop that carries file paths (`text/uri-list`) and
+ * reports it here instead of to the page; `leave` when such a drag leaves the window undropped. This
+ * holds for FileDeck's own drags of local entries too, as they carry their paths for other programs.
+ * In the preview nothing comes from outside; `window.fd.fileDrop(paths)` stands in for a drop.
+ */
+export type FileDrop = { type: "drop"; paths: string[] } | { type: "leave" };
+
+export async function onFileDrop(handler: (e: FileDrop) => void): Promise<() => void> {
+  if (!inTauri) return listen<FileDrop>("file_drop", handler);
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  return getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type === "drop") handler({ type: "drop", paths: e.payload.paths });
+    else if (e.payload.type === "leave") handler({ type: "leave" });
+  });
+}
+
+/**
+ * The system clipboard for files (M9): `clipboardSet` offers local paths to other programs (Nemo) and
+ * returns a stamp; `clipboardRead` says whether FileDeck's copy with that stamp is still the newest, or
+ * which files another program copied or cut.
+ */
+export type Clip = { type: "own"; stamp: string } | { type: "files"; paths: string[]; cut: boolean } | { type: "none" };
+
+let mockClip: Clip = { type: "none" };
+let mockStamp = 0;
+
+export function clipboardSet(paths: string[], cut: boolean): Promise<string> {
+  if (inTauri) return invoke<string>("clipboard_set", { paths, cut });
+  const stamp = `mock:${++mockStamp}`;
+  mockClip = { type: "own", stamp };
+  return Promise.resolve(stamp);
+}
+
+export function clipboardRead(): Promise<Clip> {
+  if (inTauri) return invoke<Clip>("clipboard_read");
+  return Promise.resolve(mockClip);
+}
+
+/** The preview's stand-in for Ctrl+C / Ctrl+X in another program: `window.fd.otherCopy(paths, cut)`. */
+export const mockOtherCopy = (paths: string[], cut = false) => {
+  mockClip = { type: "files", paths, cut };
+};
+
+/** The preview's stand-in for a drop from another program. */
+export const mockFileDrop = (paths: string[]) => mockEmit("file_drop", { type: "drop", paths });
+
 /** The preview keeps what the core would keep in localStorage. */
 function mockStore(name: string) {
   const key = `filedeck.mock.${name}`;
@@ -425,9 +472,11 @@ if (!inTauri) {
     "projekt.zip": 18_220_441,
   });
   tree(`local:${DOCS}`, DOCS, { "Angebot 2026.pdf": 182_331, "Notizen.md": 4_210, Verträge: { "Miete.pdf": 92_000 } });
-  tree("ssh:hetzner-box", "/home", { backups: { "2026": { "fotos-november.tar": 1_240_000_000 }, "2025": {} }, "readme.txt": 812 });
+  tree("ssh:hetzner-box", "/home", { inbox: {}, backups: { "2026": { "fotos-november.tar": 1_240_000_000 }, "2025": {} }, "readme.txt": 812 });
   tree("ssh:build-01", "/root", { releases: { "v0.1.0": { "filedeck.deb": 12_331_022 } }, "build.log": 88_102 });
   tree("rclone:GDRIVE", "/", { "Meine Ablage": { "Lebenslauf.pdf": 140_220 }, Fotos: { "Leuchtturm.jpg": 2_880_101 }, "Projektplan.gdoc": 0 });
+  // Files another program offers (the preview's stand-in for Nemo: window.fd.fileDrop(["/media/stick/Foto vom Stick.jpg"]))
+  tree("local:system", "/media/stick", { "Foto vom Stick.jpg": 2_400_118, Scans: { "Brief.pdf": 210_004 } });
   tree("proton:default", "/my-files", { Fotos: { "Hafen.jpg": 3_412_998 }, "Steuer 2025": { "Belege.zip": 8_000_123 }, "Notizen.protondoc": 1_200, "Rechnung.pdf": 51_877 });
 }
 
@@ -492,6 +541,32 @@ export const setSourceOverride = (id: string, change: SourceOverride): Promise<v
 };
 
 export const setSourceOrder = (ids: string[]): Promise<void> => (inTauri ? invoke("set_source_order", { ids }) : Promise.resolve());
+
+// ---- Targets (D48) ----
+
+/** A folder things are often copied or moved to. Without a name its folder's name shows. */
+export interface Target {
+  source: string;
+  path: string;
+  name?: string | null;
+  /** Out of the source bar and the menus until "Show hidden". */
+  hidden?: boolean;
+}
+
+let MOCK_TARGETS: Target[] = [{ source: "ssh:hetzner-box", path: "/home/inbox", name: "Document inbox" }];
+
+export const targets = (): Promise<Target[]> => (inTauri ? invoke<Target[]>("targets") : Promise.resolve(MOCK_TARGETS));
+
+/** The whole list in the user's order; the core keeps the same folder once. */
+export const setTargets = (list: Target[]): Promise<void> => {
+  if (inTauri) return invoke("set_targets", { targets: list });
+  MOCK_TARGETS = list.filter((t, i) => list.findIndex((o) => o.source === t.source && o.path === t.path) === i);
+  mockEmit("targets_changed", [...MOCK_TARGETS]);
+  return Promise.resolve();
+};
+
+/** The list again after a change here or in sources.toml. */
+export const onTargetsChanged = (handler: (list: Target[]) => void) => listen<Target[]>("targets_changed", handler);
 
 export const addServer = (server: OwnServer): Promise<string> =>
   inTauri ? invoke<string>("add_server", { server }) : Promise.resolve(`ssh-own:mock-${Date.now()}`);
@@ -768,8 +843,12 @@ export const statEntry = (id: string, at: string): Promise<FileEntry> => {
 
 const parentOf = (at: string) => at.slice(0, at.lastIndexOf("/")) || "/";
 
+/** A remote source answers late in the preview, as a slow server does (to see the waiting, D47). */
+const mockLatency = (id: string) => wait(id.startsWith("local") ? 20 : 900);
+
 export async function makeFolder(id: string, parent: string, name: string): Promise<FileEntry> {
   if (inTauri) return invoke<FileEntry>("make_folder", { id, parent, name });
+  await mockLatency(id);
   const list = mockFolder(id, parent)!;
   if (list.some((e) => e.name === name)) throw mockError("alreadyExists", name, "“{name}” already exists here.", { name });
   const e = entry(id, parent, name, "dir", null, now);
@@ -781,6 +860,7 @@ export async function makeFolder(id: string, parent: string, name: string): Prom
 
 export async function makeFile(id: string, parent: string, name: string): Promise<FileEntry> {
   if (inTauri) return invoke<FileEntry>("make_file", { id, parent, name });
+  await mockLatency(id);
   const list = mockFolder(id, parent)!;
   if (list.some((e) => e.name === name)) throw mockError("alreadyExists", name, "“{name}” already exists here.", { name });
   const e = entry(id, parent, name, "file", 0, now);
@@ -791,6 +871,7 @@ export async function makeFile(id: string, parent: string, name: string): Promis
 
 export async function renameEntry(id: string, at: string, name: string): Promise<void> {
   if (inTauri) return invoke("rename_entry", { id, at, name });
+  await mockLatency(id);
   const dir = parentOf(at);
   const list = mockFolder(id, dir)!;
   if (list.some((e) => e.name === name)) throw mockError("alreadyExists", name, "“{name}” already exists here.", { name });

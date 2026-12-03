@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { t } from "../i18n";
 import { deckStore, setActive, sourceName, type Side } from "../state/deck";
 import { useStore } from "../state/store";
-import { DRAG_TYPE } from "../state/ui";
+import { carriesFiles } from "../state/ui";
 import { DeckBar } from "./DeckBar";
 import { Pane } from "./Pane";
 
@@ -27,7 +27,7 @@ export function Deck({ tabs }: { tabs: boolean }) {
                 aria-selected={active === side}
                 onClick={() => setActive(side)}
                 onDragOver={(e) => {
-                  if (e.dataTransfer.types.includes(DRAG_TYPE) && active !== side) setTimeout(() => setActive(side), 600);
+                  if (carriesFiles(e.dataTransfer) && active !== side) setTimeout(() => setActive(side), 600);
                 }}
                 className={`max-w-[50%] truncate rounded-t-sx-m px-3 py-1.5 text-sm ${active === side ? "bg-panel text-ink" : "text-ink-3 hover:text-ink"}`}
               >

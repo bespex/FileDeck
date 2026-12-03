@@ -1,7 +1,7 @@
 {
   "name": "filedeck",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "FileDeck: local folders, SSH servers and Proton Drive in one calm file browser for Linux",
   "type": "module",
   "scripts": {

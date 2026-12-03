@@ -20,7 +20,7 @@ export const LIMITS = {
   deckBar: 36,
 } as const;
 
-const DEFAULT: Layout = { sources: LIMITS.sources.standard, transfers: LIMITS.transfers.standard, transfersOpen: true };
+const DEFAULT: Layout = { sources: LIMITS.sources.standard, transfers: LIMITS.transfers.standard, transfersOpen: false };
 
 export const clamp = (v: number, { min, max }: { min: number; max: number }) => Math.round(Math.min(max, Math.max(min, v)));
 
@@ -30,7 +30,8 @@ export function useLayout(): [Layout, (change: Partial<Layout>) => void] {
     void uiState()
       .then((s) => {
         const saved = s.layout as Partial<Layout> | undefined;
-        if (saved) setLayout({ ...DEFAULT, ...saved });
+        // The transfer bar starts folded every time and opens on news (D43); widths are kept
+        if (saved) setLayout({ ...DEFAULT, ...saved, transfersOpen: false });
       })
       .catch(() => {});
   }, []);

@@ -220,6 +220,15 @@ Einstellungen), `opened.rs` beobachtet geöffnete entfernte Dateien (D16).
 | Kern → UI, laufend | Channel je Anfrage | Pakete eines Listings, Schritte der Diagnose |
 | Kern → UI, Ereignisse | Event | `sources_changed`, `source_status`, `job_updated`, `dir_changed`, `ask` |
 
+**Andere Programme (M9).** Mit `dragDropEnabled` nimmt Tauri jede Ablage, die Dateipfade trägt
+(`text/uri-list`), der Seite weg und meldet sie als `onDragDropEvent`; das gilt auch für eigene
+Ziehvorgänge lokaler Einträge, die ihre Pfade für andere Programme mitnehmen. Deshalb legt jede
+Ablagezone beim `dragover` fest, was ein Ablegen tut (`armDrop` in `src/state/ui.ts`); ausgeführt wird
+es beim `drop` der Seite oder bei Tauris Drop, mit den gemeldeten Pfaden aus der Quelle `local:system`
+(ein lokaler Provider ab `/`, nicht in der Quellenleiste). Die Zwischenablage für Dateien läuft über GTK
+im Haupt-Thread (`src-tauri/src/clipboard.rs`): `x-special/gnome-copied-files` und `text/uri-list` für
+andere Programme, dazu ein eigener Stempel, an dem Einfügen erkennt, ob FileDecks Kopie noch die neueste ist.
+
 Die Oberfläche hält ihren Zustand in kleinen Stores (`src/state/`: Quellen, Deck, Transfers,
 Rückfragen, schwebende Elemente). `src/backend.ts` ist die einzige Stelle mit `invoke`/`listen`. Jede Funktion dort hat einen Mock,
 damit die Oberfläche mit `vite` allein in der Vorschau läuft (wie bei CodeDeck).

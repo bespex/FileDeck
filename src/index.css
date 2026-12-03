@@ -165,6 +165,16 @@
 .fd-fetch-icon {
   animation: fd-pulse 1.2s ease-in-out infinite;
 }
+/* Disk usage view (D46): a file's size as a bar behind its name, in the accent but quiet enough for the
+   name to stay readable, also on a selected row */
+.fd-usage-bar {
+  background: color-mix(in oklab, var(--sx-accent) 28%, transparent);
+  pointer-events: none;
+}
+[aria-selected="true"] .fd-usage-bar {
+  background: color-mix(in oklab, var(--sx-accent) 40%, transparent);
+}
+
 .fd-fetch-bar {
   position: absolute;
   inset: auto 0 0 0;

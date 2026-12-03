@@ -1,16 +1,17 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDownToLine, ChevronRight, File, FilePlus, Folder, FolderPlus, Link2, Lock, LockOpen, RotateCw } from "lucide-react";
+import { ArrowDownToLine, ChevronRight, File, FilePlus, Flag, Folder, FolderPlus, Link2, LoaderCircle, Lock, LockOpen, RotateCw, SlidersHorizontal } from "lucide-react";
 import * as be from "../backend";
 import type { CoreError, FileEntry } from "../backend";
-import { formatDate, formatSize, shortPath } from "../format";
+import { exactBytes, formatDate, formatSize, shortPath, sizeParts } from "../format";
 import { LOCALE, plural, t } from "../i18n";
 import * as deck from "../state/deck";
 import { type Side, deckStore, sorted } from "../state/deck";
 import { sourceById, sourcesStore } from "../state/sources";
 import { useStore } from "../state/store";
+import { targetAt, targetLabel, targetName, targetPlace, targetsStore, targetUsable, toggleTarget } from "../state/targets";
 import { useAppearance } from "../theme";
-import { copyText, DRAG_TYPE, dragging, dragMoves, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, uiStore, type MenuEntry } from "../state/ui";
+import { armDrop, carriesFiles, copyText, DRAG_TYPE, dragging, dragMoves, fileUris, runArmedDrop, SEPARATOR, setDragging, showDragLabel, SOURCE_DRAG_TYPE, sourceDragStore, SYSTEM_SOURCE, uiStore, type MenuEntry } from "../state/ui";
 
 /** The row height of the style axis "density" (26, 32 or 40 px), read from the kit's variable. */
 function rowHeight(): number {
@@ -25,25 +26,30 @@ export function hintText(e: CoreError): string {
 
 /** Where a drop on this pane (or on one of its folders) goes, as the label beside the pointer says. */
 function dragOver(e: React.DragEvent, source: string | null, dir: string | null, label: string) {
-  if (!source || !dir || !e.dataTransfer.types.includes(DRAG_TYPE)) return false;
+  if (!source || !dir || !dragging || !carriesFiles(e.dataTransfer)) return false;
   // Not into itself, not where it already is
-  if (dragging && dragging.source === source && dragging.locators.some((l) => dir === l || dir.startsWith(`${l}/`))) return false;
+  if (dragging.source === source && dragging.locators.some((l) => dir === l || dir.startsWith(`${l}/`))) return false;
   e.preventDefault();
   e.stopPropagation();
   const move = dragMoves(e);
   e.dataTransfer.dropEffect = move ? "move" : "copy";
   showDragLabel(`${label}: ${shortPath(dir, 34)}`, move, e.clientX, e.clientY);
+  armDrop((what, mv) => {
+    // Already here: the same source, or the same local folder reached through another one (a file
+    // from another program dropped where it lies)
+    const local = !!sourceCaps[source]?.localPaths && (what.source === SYSTEM_SOURCE || !!sourceCaps[what.source]?.localPaths);
+    if ((what.source === source || local) && what.locators.every((l) => deck.parentDir(l) === dir)) return;
+    if (local && what.locators.some((l) => dir === l || dir.startsWith(`${l}/`))) return;
+    deck.transferTo(what, { source, locator: dir }, mv);
+  }, move);
   return true;
 }
 
-function drop(e: React.DragEvent, source: string | null, dir: string | null) {
+/** The drop the last dragover armed (the same as the label said). */
+function drop(e: React.DragEvent) {
   e.preventDefault();
   e.stopPropagation();
-  uiStore.set((u) => ({ ...u, dragLabel: null }));
-  if (!source || !dir || !dragging) return;
-  if (dragging.source === source && dragging.locators.every((l) => deck.parentDir(l) === dir)) return; // already here
-  deck.transferTo(dragging, { source, locator: dir }, dragMoves(e));
-  setDragging(null);
+  runArmedDrop();
 }
 
 /**
@@ -85,7 +91,7 @@ function Crumbs({ side, parts, source, sourceName, onType }: { side: Side; parts
           title={at}
           onClick={() => deck.navigate(side, at)}
           onDragOver={(e) => dragOver(e, source, at, sourceName)}
-          onDrop={(e) => drop(e, source, at)}
+          onDrop={drop}
           className={`truncate rounded-sx-s px-1 whitespace-nowrap hover:bg-hover ${last ? "text-ink" : "text-ink-2"}`}
         >
           {part}
@@ -141,6 +147,8 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
     return () => window.removeEventListener("filedeck:path", open);
   }, [side, p.dir]);
   const source = p.source ? sourceById(p.source) : undefined;
+  useStore(targetsStore);
+  const here = p.source && p.dir ? targetAt(p.source, p.dir) : undefined;
   if (!p.source) return <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-3">{extra}</div>;
   const parts = (p.dir ?? "").split("/").filter(Boolean);
   return (
@@ -154,6 +162,17 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
         uiStore.set((u) => ({ ...u, menu: { x: e.clientX, y: e.clientY, items } }));
       }}
     >
+      {/* The lock belongs to the source it holds (D27), so it stands before its name */}
+      <button
+        type="button"
+        aria-pressed={p.locked}
+        title={p.locked ? t("Locked to this source: click to unlock") : t("Lock to this source")}
+        aria-label={p.locked ? t("Locked to this source: click to unlock") : t("Lock to this source")}
+        onClick={() => deck.toggleLock(side)}
+        className={`-ml-1 shrink-0 rounded-sx-m p-1 hover:bg-hover hover:text-ink ${p.locked ? "text-accent-ink" : "text-ink-3"}`}
+      >
+        {p.locked ? <Lock size={15} aria-hidden /> : <LockOpen size={15} aria-hidden />}
+      </button>
       <span className="shrink-0 font-medium text-ink">{source?.name ?? p.source}</span>
       {typing ? (
         <input
@@ -164,7 +183,7 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
           onBlur={() => setTyping(false)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
-              deck.navigate(side, text.trim() || "/");
+              deck.navigate(side, text.trim() || "/", true);
               setTyping(false);
             } else if (e.key === "Escape") setTyping(false);
             e.stopPropagation();
@@ -174,17 +193,17 @@ function PathBar({ side, active, extra }: { side: Side; active: boolean; extra?:
       ) : (
         <Crumbs side={side} parts={parts} source={p.source} sourceName={source?.name ?? ""} onType={() => (setText(p.dir ?? "/"), setTyping(true))} />
       )}
-      <button
-        type="button"
-        aria-pressed={p.locked}
-        title={p.locked ? t("Locked to this source: click to unlock") : t("Lock to this source")}
-        aria-label={p.locked ? t("Locked to this source: click to unlock") : t("Lock to this source")}
-        onClick={() => deck.toggleLock(side)}
-        className={`rounded-sx-m p-1 hover:bg-hover hover:text-ink ${p.locked ? "text-accent-ink" : "text-ink-3"}`}
-      >
-        {p.locked ? <Lock size={15} aria-hidden /> : <LockOpen size={15} aria-hidden />}
-      </button>
-      <div className="mx-1 h-4 w-px bg-line" />
+      {here && !typing && (
+        <button
+          type="button"
+          title={`${t("Target")}: ${targetName(here)} · ${t("click to remove")}`}
+          aria-label={t("Remove from targets")}
+          onClick={() => toggleTarget(here.source, here.path)}
+          className="shrink-0 rounded-sx-m p-1 text-accent-ink hover:bg-hover"
+        >
+          <Flag size={14} aria-hidden />
+        </button>
+      )}
       <button type="button" title={t("New folder")} aria-label={t("New folder")} onClick={() => deck.startMkdir(side)} className="rounded-sx-m p-1 text-ink-3 hover:bg-hover hover:text-ink">
         <FolderPlus size={15} aria-hidden />
       </button>
@@ -229,11 +248,14 @@ function NameField({ side, initial }: { side: Side; initial: string }) {
           e.stopPropagation();
           if (e.key === "Escape") deck.stopEditing(side);
           if (e.key === "Enter") {
+            // The list keeps the keyboard once the field is gone
+            const list = ref.current?.closest<HTMLElement>("[role=listbox]");
             const err = await deck.commitEdit(side, value);
             if (err) setProblem(hintText(err));
+            else list?.focus();
           }
         }}
-        onBlur={() => !problem && deck.stopEditing(side)}
+        onBlur={() => !problem && !deck.pane(side).editing?.pending && deck.stopEditing(side)}
         className="w-full rounded-sx-s border border-accent bg-field px-1 py-0 text-sm text-ink outline-none"
       />
       {problem && <span className="absolute top-full left-0 z-10 mt-1 rounded-sx-s bg-overlay px-2 py-1 text-xs whitespace-nowrap text-danger fd-float">{problem}</span>}
@@ -244,7 +266,10 @@ function NameField({ side, initial }: { side: Side; initial: string }) {
 /** The tooltip of a row: the whole name, then size and exact time, then why it cannot be moved. */
 function rowDetails(e: FileEntry): string {
   const lines = [e.flags.nameUnreadable ? t("(name not readable)") : e.name];
-  const facts = [be.isDirLike(e) ? t("Folder") : e.size != null ? formatSize(e.size, e.flags.sizeEstimated) : null, e.modified ? new Date(e.modified).toLocaleString(LOCALE) : null];
+  const facts = [
+    be.isDirLike(e) ? t("Folder") : e.size != null ? `${formatSize(e.size, e.flags.sizeEstimated)} (${exactBytes(e.size)})` : null,
+    e.modified ? new Date(e.modified).toLocaleString(LOCALE) : null,
+  ];
   if (facts.some(Boolean)) lines.push(facts.filter(Boolean).join(" · "));
   if (e.flags.sameName) lines.push(t("Several files here have this name: FileDeck cannot tell them apart and leaves them alone."));
   else if (e.flags.notTransferable) lines.push(t("A document of the cloud service: open it in the browser; it is not copied."));
@@ -283,10 +308,10 @@ function rowMenu(side: Side, e: FileEntry, x: number, y: number) {
         { label: t("New file"), run: () => deck.startMkfile(side) },
         SEPARATOR,
         { label: t("Copy to the other pane"), keys: "F5", disabled: !two, run: () => askTransfer(side, false) },
-        { label: t("Copy to …"), keys: "Shift+F5", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: false } })) },
+        sendItem(side, false),
         SEPARATOR,
         { label: t("Move to the other pane"), keys: "F6", disabled: !two, run: () => askTransfer(side, true) },
-        { label: t("Move to …"), keys: "Shift+F6", run: () => uiStore.set((s) => ({ ...s, picker: { side, move: true } })) },
+        sendItem(side, true),
         SEPARATOR,
         {
           label: permanentOnly ? t("Delete for good") : t("Move to trash"),
@@ -300,14 +325,45 @@ function rowMenu(side: Side, e: FileEntry, x: number, y: number) {
   }));
 }
 
-/** The capabilities of the sources seen so far (trash or not decides the delete dialog, D8). */
-export const sourceCaps: Record<string, be.Capabilities> = {};
+/**
+ * "Copy to … / Move to …": with targets (D48) a submenu of them and, last, the picker for any other
+ * folder; without targets just the picker. A target is greyed where the entries already are.
+ */
+function sendItem(side: Side, move: boolean): MenuEntry {
+  const picker = () => uiStore.set((s) => ({ ...s, picker: { side, move } }));
+  // Hidden targets stay out of the menus too: hiding is the user's "not now"
+  const list = targetsStore.get().filter((x) => !x.hidden);
+  const keys = move ? "Shift+F6" : "Shift+F5";
+  if (!list.length) return { label: move ? t("Move to …") : t("Copy to …"), keys, run: picker };
+  const p = deck.pane(side);
+  return {
+    label: move ? t("Move to") : t("Copy to"),
+    items: [
+      ...list.map((x) => ({
+        label: targetLabel(x),
+        icon: <Flag size={13} className="shrink-0 text-accent-ink" aria-hidden />,
+        title: targetPlace(x),
+        disabled: !targetUsable(x) || (x.source === p.source && x.path === p.dir),
+        run: () => deck.sendToTarget(side, x, move),
+      })),
+      SEPARATOR,
+      { label: t("Other folder …"), keys, run: picker },
+    ],
+  };
+}
+
+/** Kept in the deck's state; still offered here for the dialogs. */
+export const sourceCaps = deck.sourceCaps;
 
 /** Statistics for every folder; "Open in file manager" and "Terminal here" where the source can (D28). */
 function folderItems(source: string, dir: string): MenuEntry[] {
   const caps = sourceCaps[source];
   const fail = (e: unknown) => uiStore.set((u) => ({ ...u, notice: hintText(e as CoreError) }));
-  const items: MenuEntry[] = [{ label: t("Folder statistics"), run: () => uiStore.set((u) => ({ ...u, stats: { source, dir } })) }];
+  const items: MenuEntry[] = [
+    { label: t("Folder statistics"), run: () => uiStore.set((u) => ({ ...u, stats: { source, dir } })) },
+    // A label that says what happens, not a switch or a flag: either would push the whole menu right
+    { label: targetAt(source, dir) ? t("Remove from targets") : t("Mark as target"), run: () => toggleTarget(source, dir) },
+  ];
   if (caps?.localPaths) items.push({ label: t("Open in file manager"), run: () => void be.openInFileManager(source, dir).catch(fail) });
   if (caps?.terminal) items.push({ label: t("Open terminal here"), run: () => void be.openTerminal(source, dir).catch(fail) });
   return items;
@@ -464,7 +520,48 @@ function UndoNote({ side }: { side: Side }) {
   );
 }
 
+/** A name on its way to the source (new or renamed): shown at once, marked as waiting (D47). */
+function PendingName({ name }: { name: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2 text-ink-2" title={t("Waiting for the source …")}>
+      <span className="truncate">{name}</span>
+      <LoaderCircle size={13} className="shrink-0 animate-spin text-info" aria-label={t("Waiting for the source …")} />
+    </span>
+  );
+}
+
+/** The size column: number and unit apart, so units line up; bigger steps stand out more (D46). */
+function SizeCell({ e }: { e: FileEntry }) {
+  if (be.isDirLike(e) || e.flags.notTransferable || e.size == null) return <span className="w-24 shrink-0" />;
+  const { number, unit, step } = sizeParts(e.size, e.flags.sizeEstimated);
+  const tone = step <= 1 ? "text-ink-3" : step === 2 ? "text-ink-2" : "font-semibold text-ink";
+  return (
+    <span className={`flex w-24 shrink-0 justify-end text-xs tabular-nums ${tone}`}>
+      <span className="truncate">{number}</span>
+      <span className="w-7 shrink-0 pl-1 text-left">{unit}</span>
+    </span>
+  );
+}
+
+/** The pane's quick settings, at the head of its symbol column (D46). */
+function quickMenu(side: Side, x: number, y: number) {
+  const view = deck.pane(side).view;
+  uiStore.set((u) => ({
+    ...u,
+    menu: {
+      x,
+      y,
+      items: [
+        // Disk usage is an addition to the list, so one switch with a check mark (D24), not a choice of views
+        { label: t("Disk usage"), checked: view === "usage", run: () => deck.setView(side, view === "usage" ? "list" : "usage") },
+      ],
+    },
+  }));
+}
+
 export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; extra?: React.ReactNode }) {
+  // Rows carry a flag where a folder is a target (D48)
+  useStore(targetsStore);
   const state = useStore(deckStore);
   const p = state.panes[side];
   const active = state.active === side;
@@ -472,6 +569,8 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
   const busy = useStore(deck.busyStore);
   const sourceDrag = useStore(sourceDragStore);
   const list = useMemo(() => sorted(p), [p]);
+  // Disk usage: bars measure against the largest file here (linear, so they show where the space goes)
+  const largest = useMemo(() => (p.view === "usage" ? Math.max(0, ...list.map((e) => (be.isDirLike(e) || e.flags.notTransferable ? 0 : (e.size ?? 0)))) : 0), [list, p.view]);
   const appearance = useAppearance();
   const ROW = useMemo(() => rowHeight(), [appearance]); // eslint-disable-line react-hooks/exhaustive-deps
   const scroller = useRef<HTMLDivElement>(null);
@@ -522,9 +621,20 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
       <div className={`h-0.5 shrink-0 ${p.loading ? "animate-pulse bg-info" : ""}`} />
       {p.source && (
         <div className="flex h-7 shrink-0 items-center gap-3 border-b border-line px-3 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">
-          <span className="w-4" />
+          <button
+            type="button"
+            title={t("Quick settings")}
+            aria-label={t("Quick settings")}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              quickMenu(side, r.left, r.bottom + 2);
+            }}
+            className={`-mx-0.5 flex w-5 shrink-0 justify-center rounded-sx-s py-0.5 hover:bg-hover hover:text-ink ${p.view !== "list" ? "text-accent-ink" : ""}`}
+          >
+            <SlidersHorizontal size={13} aria-hidden />
+          </button>
           {header("name", t("Name"), "flex-1")}
-          {showSize && header("size", t("Size"), "w-20 text-right")}
+          {showSize && header("size", t("Size"), "w-24 pr-7 text-right")}
           {showDate && header("modified", t("Modified"), "w-24 text-right")}
         </div>
       )}
@@ -542,7 +652,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
         onBlur={() => setFocused(false)}
         onDragOver={(e) => dragOver(e, p.source, p.dir, label)}
         onDragLeave={() => uiStore.set((u) => ({ ...u, dragLabel: null }))}
-        onDrop={(e) => drop(e, p.source, p.dir)}
+        onDrop={drop}
         onContextMenu={(e) => {
           if (e.target === e.currentTarget && p.dir) {
             e.preventDefault();
@@ -555,7 +665,7 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                   { label: t("New folder"), keys: "F7", run: () => deck.startMkdir(side) },
                   { label: t("New file"), run: () => deck.startMkfile(side) },
                   SEPARATOR,
-                  { label: t("Paste"), keys: "Ctrl+V", disabled: !deck.clipboard.get(), run: () => deck.paste({ source: p.source!, locator: p.dir! }) },
+                  { label: t("Paste"), keys: "Ctrl+V", run: () => deck.paste({ source: p.source!, locator: p.dir! }) },
                   { label: t("Reload"), run: () => deck.reload(side) },
                   ...(() => {
                     const more = folderItems(p.source!, p.dir!);
@@ -621,6 +731,12 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
           .map(([id, f]) => (
             <FetchNote key={id} id={id} f={f} />
           ))}
+        {p.source && !p.error && p.loading && !p.slow && p.entries.length === 0 && (
+          <p role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-ink-3">
+            <LoaderCircle size={13} className="animate-spin text-info" aria-hidden />
+            {t("Loading {path} …", { path: shortPath(p.dir ?? "", 40) })}
+          </p>
+        )}
         {p.source && !p.error && !p.loading && list.length === 0 && !deck.isNewRow(p) && (
           <p className="p-8 text-center text-sm text-ink-3">{p.entries.length ? t("Only hidden files here.") : t("This folder is empty.")}</p>
         )}
@@ -633,7 +749,11 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                 return (
                   <div key="new" style={{ top: v.start, height: ROW }} className="absolute inset-x-0 flex items-center gap-3 px-3">
                     {p.editing?.kind === "mkfile" ? <File size={15} className="shrink-0 text-ink-3" aria-hidden /> : <Folder size={15} className="shrink-0 text-ink-2" aria-hidden />}
-                    <NameField side={side} initial={p.editing?.kind === "mkfile" ? `${t("New file")}.txt` : t("New folder")} />
+                    {p.editing?.pending ? (
+                      <PendingName name={p.editing.pending} />
+                    ) : (
+                      <NameField side={side} initial={p.editing?.kind === "mkfile" ? `${t("New file")}.txt` : t("New folder")} />
+                    )}
                   </div>
                 );
               }
@@ -670,6 +790,8 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                     const locators = selected ? p.selected : [e.locator];
                     setDragging({ source: p.source!, locators });
                     ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ source: p.source, locators }));
+                    // Local entries carry their paths, so other programs (Nemo) take them too (D45)
+                    if (sourceCaps[p.source!]?.localPaths) ev.dataTransfer.setData("text/uri-list", fileUris(locators));
                     ev.dataTransfer.effectAllowed = "copyMove";
                   }}
                   onDragEnd={() => {
@@ -677,19 +799,35 @@ export function Pane({ side, narrow, extra }: { side: Side; narrow: boolean; ext
                     uiStore.set((u) => ({ ...u, dragLabel: null }));
                   }}
                   onDragOver={(ev) => be.isDirLike(e) && !selected && dragOver(ev, p.source, e.locator, label)}
-                  onDrop={(ev) => be.isDirLike(e) && !selected && drop(ev, p.source, e.locator)}
+                  onDrop={(ev) => be.isDirLike(e) && !selected && drop(ev)}
                   className={`absolute inset-x-0 flex cursor-default items-center gap-3 px-3 text-sm select-none ${selected ? "bg-selection" : "hover:bg-hover"} ${cursor ? "outline outline-1 -outline-offset-1 outline-line-strong" : ""} ${e.flags.notTransferable ? "text-ink-3" : "text-ink"}`}
                 >
                   {fetching ? <ArrowDownToLine size={15} className="fd-fetch-icon shrink-0 text-info" aria-hidden /> : icon(e)}
                   {fetching && <span className={`fd-fetch-bar ${known != null ? "fd-fetch-bar--known" : ""}`} style={known != null ? ({ "--fd-progress": `${known}%` } as CSSProperties) : undefined} aria-hidden />}
-                  {renaming ? (
+                  {renaming && p.editing?.pending ? (
+                    <PendingName name={p.editing.pending} />
+                  ) : renaming ? (
                     <NameField side={side} initial={e.name} />
                   ) : (
-                    <span className={`min-w-0 flex-1 truncate ${e.flags.nameUnreadable ? "text-ink-3 italic" : ""}`}>
-                      {e.flags.nameUnreadable ? t("(name not readable)") : e.name}
+                    <span className="relative flex min-w-0 flex-1 items-center self-stretch">
+                      {largest > 0 && !be.isDirLike(e) && (e.size ?? 0) > 0 && (
+                        <span
+                          aria-hidden
+                          className="fd-usage-bar absolute inset-y-[22%] left-0 rounded-sx-s"
+                          style={{ width: `max(3px, ${((e.size ?? 0) / largest) * 100}%)` }}
+                        />
+                      )}
+                      <span className={`relative min-w-0 truncate ${e.flags.nameUnreadable ? "text-ink-3 italic" : ""}`}>
+                        {e.flags.nameUnreadable ? t("(name not readable)") : e.name}
+                      </span>
+                      {be.isDirLike(e) && targetAt(p.source!, e.locator) && (
+                        <span className="relative ml-1.5 shrink-0 text-accent-ink" title={`${t("Target")}: ${targetName(targetAt(p.source!, e.locator)!)}`}>
+                          <Flag size={12} aria-label={t("Target")} />
+                        </span>
+                      )}
                     </span>
                   )}
-                  {showSize && <span className="w-20 shrink-0 text-right text-xs text-ink-3 tabular-nums">{be.isDirLike(e) || e.flags.notTransferable ? "" : formatSize(e.size, e.flags.sizeEstimated)}</span>}
+                  {showSize && <SizeCell e={e} />}
                   {showDate && <span className="w-24 shrink-0 text-right text-xs text-ink-3 tabular-nums">{formatDate(e.modified)}</span>}
                 </div>
               );

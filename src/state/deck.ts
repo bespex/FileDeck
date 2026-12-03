@@ -4,11 +4,11 @@
 
 import * as be from "../backend";
 import type { CoreError, FileEntry } from "../backend";
-import { LOCALE } from "../i18n";
+import { LOCALE, t } from "../i18n";
 import { noteRecent, sourceById } from "./sources";
 import { startJob } from "./transfers";
 import { store } from "./store";
-import { uiStore } from "./ui";
+import { SYSTEM_SOURCE, uiStore } from "./ui";
 
 export type SortKey = "name" | "size" | "modified";
 
@@ -29,11 +29,16 @@ export interface Pane {
   cursor: number;
   anchor: number | null;
   sort: { key: SortKey; desc: boolean };
-  editing: { kind: "rename"; locator: string } | { kind: "mkdir" } | { kind: "mkfile" } | null;
+  /** An inline edit; `pending` is the name sent to the source, while it has not answered yet. */
+  editing: ({ kind: "rename"; locator: string } | { kind: "mkdir" } | { kind: "mkfile" }) & { pending?: string } | null;
   showHidden: boolean;
+  /** "list": the usual columns; "usage": each file's size as a bar behind its name (D46). */
+  view: PaneView;
   /** Locked to its source: opening another one asks first (folders within it stay free). */
   locked: boolean;
 }
+
+export type PaneView = "list" | "usage";
 
 export interface DeckState {
   panes: [Pane, Pane];
@@ -59,6 +64,7 @@ const emptyPane = (): Pane => ({
   editing: null,
   showHidden: false,
   locked: false,
+  view: "list",
 });
 
 export const deckStore = store<DeckState>({ panes: [emptyPane(), emptyPane()], active: 0, dual: false, split: 0.5 });
@@ -100,6 +106,11 @@ export function sorted(p: Pane): FileEntry[] {
   );
 }
 
+/** The pane's view (D46). "Disk usage" sorts by size, largest first, as that is what it is for. */
+export function setView(side: Side, view: PaneView) {
+  patch(side, (p) => ({ view, ...(view === "usage" && p.view !== "usage" ? { sort: { key: "size" as SortKey, desc: true } } : {}) }));
+}
+
 export function sortBy(side: Side, key: SortKey) {
   patch(side, (p) => ({ sort: { key, desc: p.sort.key === key ? !p.sort.desc : false } }));
 }
@@ -122,7 +133,10 @@ export async function load(side: Side, source: string, dir: string, keepSelectio
   const same = pane(side).source === source && pane(side).dir === dir;
   patch(side, { source, dir, loading: true, slow: false, loaded: 0, since: Date.now(), error: null, editing: null, ...(same ? {} : { selected: [], cursor: 0, anchor: null }) });
   const slow = setTimeout(() => token === tokens[side] && patch(side, { slow: true }), 2000);
+  // Another folder: the old list goes after a moment, so it never stands under the new path while a
+  // slow server answers (D47); a fast folder replaces it before that, without a flash
   let first = true;
+  const clear = same ? undefined : setTimeout(() => token === tokens[side] && first && patch(side, { entries: [] }), 150);
   let shown = 0;
   const collected: FileEntry[] = [];
   try {
@@ -151,6 +165,7 @@ export async function load(side: Side, source: string, dir: string, keepSelectio
     patch(side, { loading: false, slow: false, error: e as CoreError, ...(same ? {} : { entries: [] }) });
   } finally {
     clearTimeout(slow);
+    clearTimeout(clear);
   }
 }
 
@@ -183,10 +198,11 @@ export interface OpenUndo {
 export const undoStore = store<OpenUndo | null>(null);
 let undoSeq = 0;
 
-export async function openSource(side: Side, source: string, unlocked = false) {
+/** `at`: a folder to show instead of the source's start folder (a target, D48). */
+export async function openSource(side: Side, source: string, unlocked = false, at?: string) {
   const p = pane(side);
   if (p.locked && p.source && p.source !== source && !unlocked) {
-    uiStore.set((u) => ({ ...u, lockedPane: { side, source } }));
+    uiStore.set((u) => ({ ...u, lockedPane: { side, source, at } }));
     return;
   }
   const wasSingle = side === 1 && !deckStore.get().dual;
@@ -197,7 +213,7 @@ export async function openSource(side: Side, source: string, unlocked = false) {
   setActive(side);
   patch(side, { source, dir: null, entries: [], error: null, loading: true, selected: [] });
   try {
-    const root = await be.sourceRoot(source);
+    const root = at ?? (await be.sourceRoot(source));
     await load(side, source, root);
   } catch (e) {
     patch(side, { loading: false, error: e as CoreError });
@@ -217,9 +233,21 @@ export function undoOpen() {
   else setActive(u.side);
 }
 
-export function navigate(side: Side, dir: string) {
+/**
+ * Opens a folder in the pane. From the keyboard (`selectFirst`) the top entry is selected afterwards, so
+ * the arrows, Enter and F-keys go on at once; a mouse leaves the selection empty.
+ */
+export function navigate(side: Side, dir: string, selectFirst = false) {
   const p = pane(side);
-  if (p.source) void load(side, p.source, dir);
+  if (!p.source) return;
+  const source = p.source;
+  void load(side, source, dir).then(() => {
+    const now = pane(side);
+    // Only if nothing moved meanwhile (another folder, a click while it loaded)
+    if (!selectFirst || now.source !== source || now.dir !== dir || now.selected.length || now.cursor !== 0) return;
+    const first = sorted(now)[0];
+    if (first) patch(side, { cursor: 0, anchor: 0, selected: [first.locator] });
+  });
 }
 
 export const parentDir = (dir: string) => (dir === "/" ? null : dir.slice(0, dir.replace(/\/+$/, "").lastIndexOf("/")) || "/");
@@ -259,8 +287,8 @@ export const cancelOpen = (key: string) => stoppers.get(key)?.();
 /** Enter / double click / F3 (view) and F4 / middle click (edit, D35): a folder opens in the pane
  *  (view only), a file in the program for the role. A remote file is downloaded first; its row shows that after a quarter second (local files open at once, no flicker),
  *  and the pane says how far it is and lets the user stop it. */
-export async function activate(side: Side, e: FileEntry, role: be.Role = "view") {
-  if (be.isDirLike(e)) return role === "view" ? navigate(side, e.locator) : undefined;
+export async function activate(side: Side, e: FileEntry, role: be.Role = "view", fromKeys = false) {
+  if (be.isDirLike(e)) return role === "view" ? navigate(side, e.locator, fromKeys) : undefined;
   const p = pane(side);
   if (!p.source) return;
   const key = busyKey(p.source, e.locator);
@@ -400,18 +428,35 @@ export async function commitEdit(side: Side, name: string): Promise<CoreError | 
     stopEditing(side);
     return null;
   }
+  // The row shows the name at once, marked as on its way, until the source answered (D47)
+  const editing = p.editing;
+  const { source, dir } = p;
+  patch(side, { editing: { ...editing, pending: value } });
+  const stillHere = () => pane(side).source === source && pane(side).dir === dir;
   try {
-    if (p.editing.kind === "mkdir" || p.editing.kind === "mkfile") {
-      const made = await (p.editing.kind === "mkdir" ? be.makeFolder : be.makeFile)(p.source, p.dir, value);
-      patch(side, { editing: null, selected: [made.locator] });
+    let made: FileEntry | null = null;
+    if (editing.kind === "mkdir" || editing.kind === "mkfile") {
+      made = await (editing.kind === "mkdir" ? be.makeFolder : be.makeFile)(source, dir, value);
     } else {
-      const at = p.editing.locator;
-      if (at.slice(at.lastIndexOf("/") + 1) !== value) await be.renameEntry(p.source, at, value);
+      const at = editing.locator;
+      const old = p.entries.find((e) => e.locator === at);
+      if (at.slice(at.lastIndexOf("/") + 1) !== value) await be.renameEntry(source, at, value);
       const parent = parentDir(at) ?? "/";
-      patch(side, { editing: null, selected: [`${parent === "/" ? "" : parent}/${value}`] });
+      const locator = `${parent === "/" ? "" : parent}/${value}`;
+      if (old) made = { ...old, name: value, locator, path: locator };
+      if (stillHere()) patch(side, (q) => ({ entries: q.entries.filter((e) => e.locator !== at) }));
     }
+    // The new entry stands in the list now, not only after the folder was listed again
+    if (!stillHere()) return null;
+    if (made) {
+      const entry = made;
+      patch(side, (q) => ({ entries: [...q.entries.filter((e) => e.locator !== entry.locator), entry] }));
+      const index = sorted(pane(side)).findIndex((e) => e.locator === entry.locator);
+      patch(side, { editing: null, selected: [entry.locator], ...(index >= 0 ? { cursor: index, anchor: index } : {}) });
+    } else patch(side, { editing: null });
     return null;
   } catch (e) {
+    if (stillHere()) patch(side, { editing });
     return e as CoreError;
   }
 }
@@ -449,6 +494,14 @@ export function toOtherPane(side: Side, move: boolean) {
   void startJob(move ? "move" : "copy", items, { source: to.source, locator: to.dir });
 }
 
+/** The selection (or the cursor's entry) to a target (D48): no pane needs its source open. */
+export function sendToTarget(side: Side, target: be.Target, move: boolean) {
+  const p = pane(side);
+  const locators = targets(side).map((e) => e.locator);
+  if (!p.source || !locators.length) return;
+  transferTo({ source: p.source, locators }, { source: target.source, locator: target.path }, move);
+}
+
 export function transferTo(what: Moving, target: be.Endpoint, move: boolean) {
   void startJob(
     move ? "move" : "copy",
@@ -457,20 +510,43 @@ export function transferTo(what: Moving, target: be.Endpoint, move: boolean) {
   );
 }
 
-/** Ctrl+C / Ctrl+X: what to paste with Ctrl+V. */
-export const clipboard = store<(Moving & { move: boolean }) | null>(null);
+/**
+ * Ctrl+C / Ctrl+X: what to paste with Ctrl+V. The system clipboard gets it too (M9): local entries with
+ * their paths, so Nemo can paste them; remote ones only as a stamp, so a paste here knows FileDeck's
+ * copy is still the newest. `stamp` is that stamp (null until the core answered, or in vain).
+ */
+export const clipboard = store<(Moving & { move: boolean; stamp: string | null }) | null>(null);
+
+/** The capabilities of the sources seen so far (trash or not decides the delete dialog, D8; local
+ *  paths decide what other programs get by dragging and the clipboard, D45). */
+export const sourceCaps: Record<string, be.Capabilities> = {};
 
 export function copyToClipboard(side: Side, move: boolean) {
   const p = pane(side);
   if (!p.source) return;
-  clipboard.set({ source: p.source, locators: targets(side).map((e) => e.locator), move });
+  const locators = targets(side).map((e) => e.locator);
+  if (!locators.length) return;
+  const source = p.source;
+  clipboard.set({ source, locators, move, stamp: null });
+  void be
+    .clipboardSet(sourceCaps[source]?.localPaths ? locators : [], move)
+    .then((stamp) => clipboard.set((c) => (c && c.source === source && c.locators === locators ? { ...c, stamp } : c)))
+    .catch(() => {});
 }
 
-export function paste(target: be.Endpoint) {
-  const c = clipboard.get();
-  if (!c) return;
-  transferTo(c, target, c.move);
-  if (c.move) clipboard.set(null);
+/** Ctrl+V: FileDeck's own copy, unless another program copied files since then (then those). */
+export async function paste(target: be.Endpoint) {
+  const clip = await be.clipboardRead().catch((): be.Clip => ({ type: "none" }));
+  if (clip.type === "files") {
+    // Another program copied files after FileDeck's last copy; a cut there means they move here
+    clipboard.set(null);
+    transferTo({ source: SYSTEM_SOURCE, locators: clip.paths }, target, clip.cut);
+    return;
+  }
+  const own = clipboard.get();
+  if (!own) return;
+  transferTo(own, target, own.move);
+  if (own.move) clipboard.set(null);
 }
 
 /** Reloads every pane that shows `dir` of `source`. */
@@ -498,6 +574,7 @@ interface SavedPane {
   dir: string;
   sort: Pane["sort"];
   locked?: boolean;
+  view?: PaneView;
 }
 interface SavedView {
   dual: boolean;
@@ -508,7 +585,7 @@ interface SavedView {
 }
 
 function viewOf(s: DeckState): SavedView {
-  const one = (p: Pane): SavedPane | null => (p.source && p.dir ? { source: p.source, dir: p.dir, sort: p.sort, locked: p.locked } : null);
+  const one = (p: Pane): SavedPane | null => (p.source && p.dir ? { source: p.source, dir: p.dir, sort: p.sort, locked: p.locked, view: p.view } : null);
   return { dual: s.dual, active: s.active, split: s.split, showHidden: s.panes[0].showHidden, panes: [one(s.panes[0]), one(s.panes[1])] };
 }
 
@@ -535,7 +612,7 @@ async function restoreView() {
     dual: !!view.dual,
     active: view.dual && view.active === 1 ? 1 : 0,
     split: typeof view.split === "number" ? view.split : 0.5,
-    panes: [0, 1].map((i) => ({ ...s.panes[i], showHidden: !!view.showHidden, sort: view.panes?.[i]?.sort ?? s.panes[i].sort, locked: !!view.panes?.[i]?.locked })) as [Pane, Pane],
+    panes: [0, 1].map((i) => ({ ...s.panes[i], showHidden: !!view.showHidden, sort: view.panes?.[i]?.sort ?? s.panes[i].sort, locked: !!view.panes?.[i]?.locked, view: view.panes?.[i]?.view === "usage" ? "usage" : "list" })) as [Pane, Pane],
   }));
   // Only a source that is gone leaves its pane empty; one that cannot be reached now shows why, with
   // "Try again", and stays remembered
@@ -550,4 +627,5 @@ async function restorePane(side: Side, saved: SavedPane) {
 }
 
 /** The source's name for display. */
-export const sourceName = (id: string | null) => (id ? (sourceById(id)?.name ?? id) : "");
+/** A source's name; files from another program (M9) come from "this computer". */
+export const sourceName = (id: string | null) => (id === SYSTEM_SOURCE ? t("This computer") : id ? (sourceById(id)?.name ?? id) : "");

@@ -1,6 +1,7 @@
 // What floats over the window: a context menu, a confirmation, the target picker, the label beside the
 // pointer while dragging (docs/gestaltung.md, "Drag & Drop").
 
+import type { ReactNode } from "react";
 import { inTauri, type FileEntry, type Role } from "../backend";
 import type { Moving, Side } from "./deck";
 import { store } from "./store";
@@ -12,7 +13,12 @@ export interface MenuItem {
   disabled?: boolean;
   /** A switch: the label stays, a check mark says it is on. */
   checked?: boolean;
-  run: () => void;
+  /** A small symbol before the label (a target's flag). */
+  icon?: ReactNode;
+  title?: string;
+  /** A submenu instead of an action. */
+  items?: MenuEntry[];
+  run?: () => void;
 }
 
 /** A line between groups of a menu. */
@@ -34,7 +40,7 @@ export interface UiState {
   /** The source whose name is being edited in the source bar. */
   renameSource: string | null;
   /** A locked pane was asked to open another source: where else, or unlock (D27). */
-  lockedPane: { side: Side; source: string } | null;
+  lockedPane: { side: Side; source: string; at?: string } | null;
   /** Folder statistics are shown for this folder. */
   stats: { source: string; dir: string } | null;
   /** A short message after something failed that has no place of its own (a terminal did not start). */
@@ -68,6 +74,55 @@ export let dragging: Moving | null = null;
 export const setDragging = (m: Moving | null) => {
   dragging = m;
 };
+
+/**
+ * Files dragged in from another program (M9): their paths come only with the drop (Tauri), so while
+ * they are on the way they stand as this empty `Moving` from the source that reaches any local path.
+ */
+export const SYSTEM_SOURCE = "local:system";
+export const isOutside = (m: Moving | null) => !!m && m.source === SYSTEM_SOURCE && m.locators.length === 0;
+
+/** Whether a drag carries files: FileDeck's own entries or files from another program. */
+export function carriesFiles(dt: DataTransfer | null): boolean {
+  if (!dt) return false;
+  const types = Array.from(dt.types);
+  return types.includes(DRAG_TYPE) || types.includes("Files") || types.includes("text/uri-list");
+}
+
+/**
+ * The drop the last dragover promised (target and move), to run when the drop comes. A drop arrives
+ * one of two ways: as the page's `drop` event, or, when it carries file paths (local entries, files
+ * from another program), only through Tauri (`be.onFileDrop`), which keeps it from the page. Both run
+ * this, so the label and the drop always agree. Every dragover first clears it (capture on the
+ * window), and the drop zone under the pointer arms it again.
+ */
+type DropRun = (what: Moving, move: boolean) => void;
+let armed: { run: DropRun; move: boolean; what: Moving | null } | null = null;
+export function armDrop(run: DropRun, move: boolean) {
+  // Kept with the drop: the dragend of an own drag may come before Tauri reports the drop
+  armed = { run, move, what: dragging };
+}
+export const disarmDrop = () => {
+  armed = null;
+};
+
+/** Runs the armed drop: with the paths Tauri reports for files from outside, else with what was dragged. */
+export function runArmedDrop(paths: string[] = []) {
+  const a = armed;
+  armed = null;
+  const what = a && (isOutside(a.what) || !a.what) ? (paths.length ? { source: SYSTEM_SOURCE, locators: paths } : null) : a?.what;
+  endDrag();
+  if (a && what && what.locators.length) a.run(what, a.move);
+}
+
+/** However a drag ends: nothing dragged any more, no label. */
+export function endDrag() {
+  dragging = null;
+  uiStore.set((u) => (u.dragLabel ? { ...u, dragLabel: null } : u));
+}
+
+/** `file://` URIs of local paths, for other programs (`text/uri-list`, lines end with CRLF). */
+export const fileUris = (paths: string[]) => paths.map((p) => `file://${p.split("/").map(encodeURIComponent).join("/")}`).join("\r\n");
 
 /** Shows where a drop goes. Answers that arrive late (the source bar looks the folder up) are dropped:
  *  `seq` is the number `dragSeq()` gave when the lookup began. */

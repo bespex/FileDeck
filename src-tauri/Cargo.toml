@@ -31,6 +31,9 @@ secrecy = "0.10"
 tokio-util.workspace = true
 futures.workspace = true
 gio = "0.18"
+# The system clipboard for files (clipboard.rs); the same gtk as Tauri's
+gtk = "0.19"
+percent-encoding = "2"
 
 [dev-dependencies]
 tempfile = "3"

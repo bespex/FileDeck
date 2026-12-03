@@ -47,7 +47,9 @@ Regeln sind Anregungen, keine Übernahme: FileDeck ist ein Werkzeug für Dateien
 4. **Größen gehören dem Benutzer.** Quellenleiste, Panes und Transfer-Leiste lassen sich in der Breite ziehen;
    ein Doppelklick auf den Trenner setzt die Standardbreite zurück. Die Trenner sind haarfein und zeigen
    sich erst beim Überfahren. Die Transfer-Leiste klappt zu einer schmalen Leiste mit Symbol und Badge
-   zusammen, nicht zu nichts. Aufteilung und Breiten werden gemerkt. Was bei schmalen Fenstern
+   zusammen, nicht zu nichts. Beim Start ist sie immer eingeklappt; jede Nachricht darin (neuer Transfer,
+   neuer Zustand eines Transfers, geänderte geöffnete Datei) klappt sie auf, wenn Platz ist (D20, D44).
+   Klappt der Benutzer sie ein, bleibt sie es bis zur nächsten Nachricht. Aufteilung und Breiten werden gemerkt. Was bei schmalen Fenstern
    passiert, steht unter „Fenstergrößen“.
 5. **Schwebend statt eingebaut**, wenn etwas selten gebraucht wird: Quelle anbinden, Diagnose einer
    Verbindung und Einstellungen öffnen sich als Panel über dem Deck, nicht als eigener Bildschirm.
@@ -89,12 +91,16 @@ Regeln sind Anregungen, keine Übernahme: FileDeck ist ein Werkzeug für Dateien
 └────────────────┴───────────────────────────────────────────┴───────────┘
 ```
 
-**Kopfzeile der Quellenleiste (D34), wie in CodeDeck:** 44 px hoch, links das App-Symbol und der Name, rechts das
-Zahnrad (Einstellungen). In der schmalen Leiste bleibt das Symbol, das Zahnrad steht dann unten.
+**Kopfzeile der Quellenleiste (D34), wie in CodeDeck:** 44 px hoch, links das App-Symbol und der Name, rechts die
+Schnelleinstellungen (Regler-Symbol, D49) und das Zahnrad (Einstellungen). In der schmalen Leiste bleibt das Symbol,
+Regler und Zahnrad stehen dann unten. Die Schnelleinstellungen haben den Schalter „Ausgeblendete anzeigen (n)“:
+ausgeblendete Quellen und Ziele erscheinen dann schwächer (60 % Deckkraft) an ihrem Platz.
 
 Die Quellenleiste hat Zwischenüberschriften in Kapitälchen statt Karten, dahinter die Zahl der Quellen. Unten
 steht immer „+ Quelle anbinden“. Neu erkannte Quellen erscheinen mit grünem „neu“ und bleiben dort, bis man sie
-übernimmt oder ausblendet.
+übernimmt oder ausblendet. Die Leiste soll ohne Rollen auskommen (D49): Zeilen sind knapp (4 px oben und unten),
+Ziele haben nur eine Zeile (wo sie liegen, steht im Tooltip); eine zweite Zeile haben nur Quellen, deren Zustand
+oder Adresse etwas sagt.
 
 **Zweite Zeile einer Quelle (D34):** Bei Servern `benutzer@host:port` (Port nur, wenn er nicht 22 ist), bei
 rclone der Dienst („Google Drive“). Stimmt etwas nicht, steht dort stattdessen der Zustand in seiner Farbe:
@@ -111,7 +117,20 @@ zweien dazwischen. Sie trägt, was beide Panes betrifft: oben auf Höhe der Pfad
 auf Höhe der Spaltenköpfe Tauschen (Strg+U), darunter nach einem Strich versteckte Dateien (Strg+H, für
 beide Panes gleich). Ihr freier Platz ist ein Griff: Ziehen verschiebt die Teilung (Doppelklick: hälftig),
 bei einem Pane zieht es ab 40 px ein zweites heraus. Jedes Pane behält in seiner Pfadleiste nur, was es
-allein betrifft: Schloss (D27), Strich, neuer Ordner, neue Datei, Strich, neu laden.
+allein betrifft: links vor dem Namen der Quelle das Schloss (D27), rechts neuer Ordner, neue Datei, Strich,
+neu laden.
+
+**Schnelleinstellungen und Belegung (D46):** Im Kopf der Symbolspalte (links neben „Name“) öffnet ein Knopf
+die Schnelleinstellungen des Panes; als Erstes der Schalter „Belegung“ (Haken, wenn an). Mit ihm liegt
+hinter jedem Dateinamen ein Balken, linear zur größten Datei im Ordner, und die Liste sortiert sich nach
+Größe absteigend. Ordner haben keinen Balken (ihre Größe kennt nur die Ordnerstatistik). Die Ansicht wird je
+Pane gemerkt. In der Größenspalte stehen Zahl und Einheit getrennt, die Einheiten bündig untereinander;
+B und KB blass, MB normal, GB und TB kräftig. Der Tooltip nennt die genaue Bytezahl.
+
+**Warten auf eine Quelle (D47):** Ein anderer Ordner zeigt sofort seinen Pfad; kommt nach 150 ms noch nichts,
+weicht die alte Liste einer Zeile „Lade …“ (ab 2 s mit Zahl und Zeit, D32). Ein neuer oder umbenannter Name
+steht sofort in seiner Zeile, mit Kreisel, bis die Quelle geantwortet hat; danach ist er ausgewählt, ohne
+auf das neue Listing zu warten. Ein Fehler öffnet das Feld wieder, mit dem Hinweis darunter.
 
 **Tiefe (D26):** Die Panes liegen auf einem Grund im Ton der Quellenleiste. Wie, bestimmt die Stilachse
 „structure“: eingesunken (`surfaces`, Vorgabe), erhaben (`depth`) oder flach mit Haarlinien (`lines`).
@@ -159,6 +178,11 @@ nur der Ordner, öffnet es den Startordner der Quelle.
 - Ziehen kopiert, **mit Shift verschiebt** es. Während des Ziehens zeigt eine kleine Marke am Zeiger, was
   passiert: „Kopieren nach …“ oder „Verschieben nach …“.
 - Innerhalb derselben Quelle wird serverseitig verschoben oder kopiert, ohne Umweg über die Platte.
+- **Andere Programme (M9, D45):** Dateien aus Nemo o. Ä. lassen sich auf jedes Pane, jeden Ordner darin
+  und jede Quelle ziehen, mit derselben Marke; Shift verschiebt. Hinaus lassen sich nur Einträge lokaler
+  Quellen ziehen; ob kopiert oder verschoben wird, entscheidet dann das Zielprogramm wie bei eigenen
+  Ziehvorgängen (Nemo: gleiche Platte verschiebt, Strg kopiert). Strg+C/Strg+X/Strg+V tauschen ebenso mit
+  anderen Programmen aus: Lokales kommt mit Pfaden in die Zwischenablage, Entferntes kann nur FileDeck einfügen.
 - Alles, was Ziehen kann, geht auch per Tastatur (siehe „Tastatur“).
 
 ### Quelle auf ein Pane ziehen (entschieden, D40)
@@ -166,6 +190,18 @@ nur der Ordner, öffnet es den Startordner der Quelle.
 Eine Quelle aus der Quellenleiste lässt sich auf ein Pane ziehen und öffnet dort. Während des Ziehens zeigen
 gestrichelte Flächen, wo sie landet: bei zwei Panes je Pane, bei einem Pane „Links öffnen“ und „Rechts öffnen“
 (die rechte Hälfte lässt das zweite Pane erscheinen). Danach bietet der Hinweis am Fuß des Panes „Rückgängig“.
+
+### Ziele (entschieden, D48)
+
+Ein Ordner, in den man immer wieder Dateien legt, wird mit „Als Ziel merken“ (Kontextmenü eines Ordners oder der
+Pfadleiste) ein Ziel. Ziele stehen oben in der Quellenleiste als eigene Gruppe „Ziele“ mit Flagge, Name und der
+Namen in einer Zeile („Quelle: Pfad“ im Tooltip); der Punkt rechts ist der Zustand ihrer Quelle. Ein Ziel lässt sich
+ausblenden (Kontextmenü „Ausblenden“): dann fehlt es auch in den Menüs, bis „Ausgeblendete anzeigen“. Ein Drop darauf geht genau in diesen Ordner,
+Doppelklick öffnet ihn links, Mittelklick rechts. Im Kontextmenü einer Auswahl werden „Kopieren nach …“ und
+„Verschieben nach …“ zu Untermenüs mit den Zielen und zuletzt „Anderer Ordner …“; ein Ziel ist ausgegraut, wo die
+Auswahl schon liegt oder seine Quelle fehlt. Im Dialog Shift+F5/F6 stehen die Ziele oben, die Ziffern 1–9 wählen
+sie. Ziel-Ordner tragen in der Liste hinter dem Namen und in der Pfadleiste eine kleine Flagge in der Akzentfarbe;
+die in der Pfadleiste nimmt das Ziel per Klick wieder weg.
 
 ### Drop auf die Quellenleiste (entschieden, D4)
 

@@ -2,19 +2,30 @@
 
 import { LOCALE, t } from "./i18n";
 
+const UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+
+/** A size split for the size column: the number, its unit and the unit's step (0 = B … 4 = TB), so the
+ *  units can line up and bigger steps can stand out (D46). */
+export function sizeParts(bytes: number, estimated = false): { number: string; unit: string; step: number } {
+  let value = bytes;
+  let step = 0;
+  while (value >= 1000 && step < UNITS.length - 1) {
+    value /= 1000;
+    step++;
+  }
+  const digits = step === 0 || value >= 100 ? 0 : 1;
+  const number = value.toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  return { number: estimated ? `≈ ${number}` : number, unit: UNITS[step], step };
+}
+
 export function formatSize(bytes: number | null, estimated = false): string {
   if (bytes === null) return "—";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit++;
-  }
-  const digits = unit === 0 || value >= 100 ? 0 : 1;
-  const text = `${value.toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits })} ${units[unit]}`;
-  return estimated ? `≈ ${text}` : text;
+  const { number, unit } = sizeParts(bytes, estimated);
+  return `${number} ${unit}`;
 }
+
+/** The exact size in bytes, for tooltips: "3.412.998 bytes". */
+export const exactBytes = (bytes: number) => (bytes === 1 ? t("1 byte") : t("{n} bytes", { n: bytes.toLocaleString(LOCALE) }));
 
 /** Today: the time; this year: day and month; else the full date. */
 export function formatDate(iso: string | null): string {
