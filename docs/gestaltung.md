@@ -227,7 +227,7 @@ Zwei-Fenster-Dateimanagern und von GNOME.
 | In der Liste bewegen, eine Ebene hoch | Pfeiltasten, Pos1/Ende, Rücktaste |
 | Auswählen | Shift+Pfeil (Bereich), Strg+Leertaste (einzeln umschalten), Strg+A (alle) |
 | Pfadleiste bearbeiten | Strg+L |
-| **Ansehen** (Ordner: hineingehen) | Enter, F3, Doppelklick: Programm für Ansehen, je Dateiart wählbar |
+| **Anzeigen** (Ordner: hineingehen) | Enter, F3, Doppelklick: Programm für Anzeigen, je Dateiart wählbar |
 | **Bearbeiten** | F4, Mittelklick: Programm für Bearbeiten, je Dateiart wählbar |
 | **Kopieren / Verschieben ins andere Pane** | F5 / F6 |
 | **Kopieren nach … / Verschieben nach …** | Shift+F5 / Shift+F6 (auch Strg+Shift+C / Strg+Shift+X): Zielwahl mit Quellen und ihren letzten Ordnern, dieselbe Liste wie beim Verweilen auf der Quellenleiste (D4); Ordner per Pfeiltasten, Enter bestätigt |
