@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/filedeck-core", "src-tauri"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 authors = ["Skrrytch <skrrytch@speckels.net>"]
 edition = "2024"
 license = "MIT"

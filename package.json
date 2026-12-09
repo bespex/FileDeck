@@ -1,7 +1,7 @@
 {
   "name": "filedeck",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "FileDeck: local folders, SSH servers and Proton Drive in one calm file browser for Linux",
   "type": "module",
   "scripts": {
@@ -11,7 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@bespex/themes": "github:bespex/kit#themes-v0.3.0",
+    "@bespex/themes": "github:bespex/kit#themes-v0.4.0",
     "@tanstack/react-virtual": "^3.14.31",
     "@tauri-apps/api": "^2.13.0",
     "lucide-react": "^1.84.0",
