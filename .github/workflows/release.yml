@@ -129,6 +129,4 @@ jobs:
             echo "No APT_DISPATCH_TOKEN: the APT repository's schedule picks the release up later."
             exit 0
           fi
-          # A rejected token must not turn a finished release red: warn, the schedule catches up.
-          gh workflow run publish.yml -R bespex/apt ||
-            echo "::warning::APT_DISPATCH_TOKEN was rejected (expired or revoked): renew the organisation secret. bespex/apt picks the release up on its schedule."
+          gh workflow run publish.yml -R bespex/apt
